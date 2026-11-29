@@ -14,9 +14,9 @@ This is the running record for the **testing** judge's stdin/stdout path. It sep
 ## End-to-end path and available timings
 
 1. Client sends base64 source and stdin to the API. API key authentication and decoding happen before the controller.
-2. The API reserves any client quota, creates a Mongo ad-hoc submission row, asserts/checks the RabbitMQ fast queue, and waits for publisher confirmation.
-3. For `wait=true`, the API registers for the Redis completion event, reads the Mongo row, and waits; it checks Mongo again on notification or fallback timeout, then shapes and returns the GO-Judge response.
-4. A judge interactive worker consumes the message, validates it, builds the ad-hoc stdin problem, claims/acquires a pooled sandbox, and prepares a per-submission workspace.
+2. The API reserves any client quota, creates a Mongo ad-hoc submission row, asserts/checks the selected RabbitMQ queue, and waits for publisher confirmation.
+3. For a single `wait=true` request, the API registers for the Redis completion event, reads the Mongo row, and waits; it checks Mongo again on notification or fallback timeout, then shapes and returns the GO-Judge response. Batch callers poll their tokens with GET requests.
+4. A judge queue consumer (bulk for batch; interactive for `wait=true`) consumes the message, validates it, builds the ad-hoc stdin problem, claims/acquires a pooled sandbox, and prepares a per-submission workspace.
 5. The judge compiles when required, uploads files/artifacts, runs the student program as a fresh process in the existing sandbox, captures output, applies the verdict, and stores/notifies the result.
 6. The judge resets the sandbox and releases it to the pool; the API returns the result.
 
@@ -26,7 +26,7 @@ The API side is not fully timed today: auth/decoding, quota, Mongo row creation,
 
 ## Results log
 
-All request-rate runs below used unique source per request unless explicitly stated, 45 seconds per measured step, and report successful submissions/min. Raw JSON is under `loadtest/results/` (gitignored); preserve those files when cleaning temporary test artifacts.
+The single-submission request-rate runs below used unique source per request and 45 seconds per measured step. Batch tests state their student count, cases, arrival ramp and poll interval. Raw JSON is under `loadtest/results/` (gitignored); preserve those files when cleaning temporary test artifacts.
 
 | Experiment | Result | What it tells us |
 |---|---|---|
@@ -44,6 +44,7 @@ All request-rate runs below used unique source per request unless explicitly sta
 | Direct single enabled on both judges; interactive workers 10/10 | 3,983/min, p50 1,043 ms, p95 1,804 ms, 3,073/3,073 passed. | No measured throughput or p95 improvement versus the all-off 10/10 controls (3,862–4,190/min; median 4,088/min). Do not keep this experimental flag for a throughput claim. [Raw](../../loadtest/results/2026-11-29T03-44-02-003Z-mixed.json). |
 | Direct single disabled on both after redeploy; interactive workers 10/10 | 4,034/min, p50 1,061 ms, p95 1,741 ms, 3,104/3,104 passed. | Consistent with the saved all-off range and no meaningful difference from both-on (3,983/min). This confirms no measured gain from retaining the flag. [Raw](../../loadtest/results/2026-11-29T03-48-23-496Z-mixed.json). |
 | Exam-shaped batch baseline before queue split, 100 students ramped over 60 s, 10 cases/student, mixed Python/C++/Java, 1 s polling | All 100 students and 1,000 cases passed. Elapsed 62.4 s; 96 completed students/min and 961 cases/min; result latency p50 1.79 s, p95 3.29 s; 111 poll requests. | First batch-and-poll baseline. Repeat the exact run after queue split before claiming improvement. [Raw](../../loadtest/results/2026-11-29T04-01-12-953Z-batch.json). |
+| Unplanned default batch invocation after candidate push, 100 students ramped over 30 s, 10 cases/student, mixed Python/C++/Java, 1 s polling | All 100 students and 1,000 cases passed. Elapsed 31.8 s; offered 200 students/min, completed 189 students/min (including drain), 1,889 cases/min; result p50 1.64 s, p95 2.45 s. | `--help` unexpectedly started the default run. The deployed code version was not verified, so this is not attributed to either queue route and is not an A/B result. [Raw](../../loadtest/results/2026-11-29T04-15-36-413Z-batch.json). |
 
 ## What to do next
 

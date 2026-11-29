@@ -32,6 +32,23 @@ const PROGRAMS = {
 };
 
 const argv = process.argv.slice(2);
+if (argv.includes("--help") || argv.includes("-h")) {
+  console.log(`Usage: npm run loadtest:batch -- [options]
+
+Runs the keyed CodeAssess batch + poll flow against the testing stack.
+Options:
+  --students=N          Virtual students (1..5000; default 100)
+  --cases=N              Cases per student (1..20; default 10)
+  --ramp-seconds=N       Arrival window (1..3600; default 30)
+  --max-in-flight=N      Concurrent students (1..5000; default 100)
+  --poll-ms=N            Poll interval, ms (250..10000; default 1000)
+  --timeout-ms=N         Per-student deadline, ms (5000..600000; default 180000)
+  --time-limit-sec=N     Per-case CPU limit (default 2)
+  --memory-limit-kb=N    Per-case memory limit (default 262144)
+  --langs=LIST           Comma-separated python,cpp,java (default all three)
+  --label=TEXT           Label stored with results (default batch-poll)`);
+  process.exit(0);
+}
 const option = (name, fallback) => {
   const item = argv.find((arg) => arg.startsWith(`--${name}=`));
   return item ? item.slice(name.length + 3) : fallback;
