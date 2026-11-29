@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import request from "supertest";
 
 vi.mock("../services/evaluation.service.js", () => ({
+  BULK_QUEUE_NAME: "submission_queue",
   INTERACTIVE_QUEUE_NAME: "submission_queue_fast",
   publishSubmissionMessage: vi.fn().mockResolvedValue(undefined)
 }));
@@ -50,7 +51,8 @@ describe("Batch endpoint: same-source coalescing", () => {
     expect(res.status).toBe(201);
 
     expect(publishSubmissionMessage).toHaveBeenCalledTimes(1);
-    const [msg] = publishSubmissionMessage.mock.calls[0];
+    const [msg, opts] = publishSubmissionMessage.mock.calls[0];
+    expect(opts.queue).toBe("submission_queue");
     expect(msg.tests.map((t) => t.inputs[0])).toEqual(["1", "2", "3"]);
     expect(await Submission.countDocuments({ kind: "adhoc" })).toBe(1);
 

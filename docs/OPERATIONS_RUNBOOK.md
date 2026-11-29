@@ -113,8 +113,8 @@ Per-key limits are set on the key itself (`PATCH /api/admin/api-clients/:id`) an
 
 | Variable | Default | Meaning and when to change it |
 |---|---|---|
-| `JUDGE_WORKER_CONCURRENCY` | 24 | Bulk workers consuming `submission_queue`. They mostly wait on Docker, but each sandbox burns a full core, so 24 oversubscribes a 6-core host. **Start near 2x cores (12 on 6 cores) and measure** |
-| `JUDGE_INTERACTIVE_WORKERS` | 4 | Extra workers for `submission_queue_fast` only. In addition to the above. Raise if many callers use `wait=true` at once |
+| `JUDGE_WORKER_CONCURRENCY` | 24 | Bulk workers consuming `submission_queue`. Keyed CodeAssess batch and async single submissions use this queue; synchronous `wait=true` singles use the fast queue. Each sandbox can burn a full core, so 24 may oversubscribe a host. Measure throughput and tail latency before raising it |
+| `JUDGE_INTERACTIVE_WORKERS` | 4 | Extra workers for `submission_queue_fast`, reserved for latency-sensitive `wait=true` single submissions. Batch/poll traffic does not use this worker count |
 | `JUDGE_INTERACTIVE_RESERVE` | 1 | Idle containers per language that bulk work will not take, so interactive work always finds one. `0` disables the reservation |
 | `DEFAULT_POOL_SIZE` | 2 | Warm containers per language when autoscaling is off |
 | `JUDGE_POOL_AUTOSCALE_ENABLED` | off | Grow and shrink each language's pool with demand |

@@ -33,6 +33,7 @@ vi.mock("../config/redis.js", () => ({
 }));
 
 vi.mock("../services/evaluation.service.js", () => ({
+  BULK_QUEUE_NAME: "submission_queue",
   INTERACTIVE_QUEUE_NAME: "submission_queue_fast",
   publishSubmissionMessage: vi.fn().mockResolvedValue(undefined)
 }));

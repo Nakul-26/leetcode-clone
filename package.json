@@ -9,6 +9,7 @@
     "seed:problems": "docker compose exec -T assessment-api node scripts/seed_certification_set.mjs",
     "seed:e2e": "docker compose exec -T assessment-api node scripts/seed_e2e_users.mjs",
     "loadtest": "node loadtest/run.mjs",
+    "loadtest:batch": "node loadtest/run-batch.mjs",
     "docker:clean": "sh scripts/clean-local-docker.sh"
   },
   "dependencies": {

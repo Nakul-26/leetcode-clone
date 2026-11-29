@@ -1,6 +1,6 @@
 import { initRabbit } from "../config/rabbit.js";
 
-const QUEUE_NAME = "submission_queue";
+export const BULK_QUEUE_NAME = "submission_queue";
 // Latency-sensitive work (a caller waiting synchronously) goes here; the judge
 // drains it ahead of the bulk queue. See judge-service-go main.go.
 export const INTERACTIVE_QUEUE_NAME = "submission_queue_fast";
@@ -17,7 +17,7 @@ const dlxDeclared = new WeakSet();
 
 // Publishes on the shared confirm channel and resolves only once RabbitMQ has the message
 // (JUDGE_FIX_PLAN R7). Any failure is a 503, and callers mark the row Error and refund.
-export async function publishSubmissionMessage(messageBody, { queue = QUEUE_NAME } = {}) {
+export async function publishSubmissionMessage(messageBody, { queue = BULK_QUEUE_NAME } = {}) {
   try {
     const channel = await initRabbit();
 

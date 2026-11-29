@@ -51,6 +51,7 @@ export async function submitRawExecution(req, res) {
     const admission = await admitApiClient(req.apiClient, 1);
     if (!admission.allowed) return sendQuotaDenied(res, admission);
 
+    const waitForResult = req.query.wait === "true";
     let queued;
     try {
       queued = await enqueueAdHoc({
@@ -59,7 +60,8 @@ export async function submitRawExecution(req, res) {
         sourceCode,
         stdin,
         wallTimeLimitSec: wallLimit,
-        memoryLimitKb: Number(body.memory_limit) || undefined
+        memoryLimitKb: Number(body.memory_limit) || undefined,
+        waitForResult
       });
     } catch (err) {
       await admission.refund();
@@ -69,7 +71,7 @@ export async function submitRawExecution(req, res) {
       await admission.refund();
       return res.status(400).json({ error: `Unsupported language_id: ${body.language_id}` });
     }
-    if (req.query.wait === "true") {
+    if (waitForResult) {
       const done = await waitForCompletion(queued.token, req.apiClient._id);
       return res.status(200).json(toApiResponse(done, queued.token));
     }

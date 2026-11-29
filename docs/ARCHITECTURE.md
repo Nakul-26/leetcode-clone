@@ -114,10 +114,11 @@ client -> POST /api/codeAssess/submissions[/batch]      x-rapidapi-key: ak_...
           -> apiClientAuth             resolves the ApiClient, scope "codeassess"
           -> admitApiClient()          per-minute / per-month quota, in TEST CASES
           -> enqueueGroup()            creates an AD-HOC Submission (kind: "adhoc", no problemId)
-                                       publishes -> submission_queue_fast
+                                       publishes wait=true singles -> submission_queue_fast;
+                                       async singles and batches -> submission_queue
 judge:     builds the Problem IN MEMORY from the message, runs it like any stdin problem
            with no expected output ("run and report, do not judge")
-client  <- wait=true: the API polls Mongo for up to 25 s and answers;  else 201 {token}
+client  <- wait=true single: API waits for completion; async single/batch: 201 {token(s)}
         <- GET /submissions/:token   or   GET /submissions/batch?tokens=...
 ```
 
@@ -132,10 +133,9 @@ client -> POST /api/codeAssess/submissions             x-rapidapi-key: <CODEASSE
 client <- the result, synchronously
 ```
 
-This is the **original** path, kept exactly as it was so the existing exam portal is unaffected. It has no
-queue, no retry, no persistence and no metering, because it has no identity to attribute anything to. Its
-only way out is for the caller to be issued a real key. **Identity is the rollout flag**: giving a client a
-key is what moves it onto 3.2.
+This is the original compatibility path for callers still using the shared secret. It has no queue, retry,
+or persistent submission record. A keyed client uses the queue-backed path above. Batch submission requires
+an API client key because tokens are owned and polled through that identity.
 
 `/raw-run` and the queue's stdin path now share one definition of how to build and run each language
 (`pkg/central/adapters/stdin_adapter.go`), so the two cannot drift apart again.

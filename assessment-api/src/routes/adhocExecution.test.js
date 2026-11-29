@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import request from "supertest";
 
 vi.mock("../services/evaluation.service.js", () => ({
+  BULK_QUEUE_NAME: "submission_queue",
   INTERACTIVE_QUEUE_NAME: "submission_queue_fast",
   publishSubmissionMessage: vi.fn().mockResolvedValue(undefined)
 }));
@@ -40,13 +41,13 @@ describe("GO Judge shim: queue-backed path for keyed clients", () => {
     request(app).post(`/api/codeAssess/submissions${qs}`).set("x-rapidapi-key", k)
       .send({ language_id: 71, source_code: b64("print(input())"), stdin: b64("hi"), ...extra });
 
-  it("enqueues an ad-hoc stdin submission on the interactive queue", async () => {
+  it("enqueues an async ad-hoc stdin submission on the bulk queue", async () => {
     const res = await post(key, "?base64_encoded=true");
     expect(res.status).toBe(201);
 
     expect(publishSubmissionMessage).toHaveBeenCalledTimes(1);
     const [msg, opts] = publishSubmissionMessage.mock.calls[0];
-    expect(opts.queue).toBe("submission_queue_fast");
+    expect(opts.queue).toBe("submission_queue");
     expect(msg).toMatchObject({ kind: "adhoc", problemType: "stdin", language: "python", submissionId: res.body.token });
     expect(msg.problemId).toBeUndefined();
     expect(msg.tests).toEqual([{ inputs: ["hi"], expected: null, isHidden: true }]);
@@ -56,6 +57,18 @@ describe("GO Judge shim: queue-backed path for keyed clients", () => {
     expect(row.kind).toBe("adhoc");
     expect(row.problemId).toBeUndefined();
     expect(row.expiresAt).toBeInstanceOf(Date);
+  });
+
+  it("keeps wait=true ad-hoc submissions on the interactive queue", async () => {
+    publishSubmissionMessage.mockImplementationOnce(async (msg) => {
+      await Submission.updateOne({ _id: msg.submissionId }, { $set: {
+        status: "Success",
+        testResult: { status: "Accepted", details: [{ stdout: "hi\n", stderr: "", timeMs: 40, exitCode: 0 }] }
+      } });
+    });
+    const res = await post(key);
+    expect(res.status).toBe(200);
+    expect(publishSubmissionMessage.mock.calls[0][1].queue).toBe("submission_queue_fast");
   });
 
   it("wait=true returns the judged result once the judge writes it", async () => {

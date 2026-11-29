@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import Submission from "../../models/Submission.mjs";
-import { publishSubmissionMessage, INTERACTIVE_QUEUE_NAME } from "./evaluation.service.js";
+import { publishSubmissionMessage, BULK_QUEUE_NAME, INTERACTIVE_QUEUE_NAME } from "./evaluation.service.js";
 import { mapLanguageId, explainRawResult } from "./codeAssessShim.service.js";
 import { watchSubmission } from "./submissionEvents.service.js";
 
@@ -79,7 +79,7 @@ export function parseToken(token) {
 // ---------------------------------------------------------------------------
 // Enqueue
 // ---------------------------------------------------------------------------
-async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeLimitSec, memoryLimitKb }) {
+async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeLimitSec, memoryLimitKb, queue = INTERACTIVE_QUEUE_NAME }) {
   const submission = await Submission.create({
     kind: "adhoc",
     code: sourceCode,
@@ -108,7 +108,7 @@ async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeL
   if (memoryLimitKb) message.memoryLimitMb = Math.max(1, Math.round(Math.min(memoryLimitKb, MAX_MEMORY_KB) / 1024));
 
   try {
-    await publishSubmissionMessage(message, { queue: INTERACTIVE_QUEUE_NAME });
+    await publishSubmissionMessage(message, { queue });
   } catch (err) {
     // Nothing will ever process this row, so don't leave it Pending.
     await Submission.updateOne({ _id: submission._id }, { $set: { status: "Error", output: "Queue unavailable" } });
@@ -117,10 +117,13 @@ async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeL
   return submission._id.toString();
 }
 
-export async function enqueueAdHoc({ apiClient, languageId, sourceCode, stdin, wallTimeLimitSec, memoryLimitKb }) {
+export async function enqueueAdHoc({ apiClient, languageId, sourceCode, stdin, wallTimeLimitSec, memoryLimitKb, waitForResult = false }) {
   const language = mapLanguageId(languageId);
   if (!language) return { unsupported: true };
-  const id = await enqueueGroup({ apiClient, language, sourceCode, stdins: [stdin], wallTimeLimitSec, memoryLimitKb });
+  const id = await enqueueGroup({
+    apiClient, language, sourceCode, stdins: [stdin], wallTimeLimitSec, memoryLimitKb,
+    queue: waitForResult ? INTERACTIVE_QUEUE_NAME : BULK_QUEUE_NAME
+  });
   return { token: id };
 }
 
@@ -163,7 +166,10 @@ export async function enqueueBatch({ apiClient, items }) {
         sourceCode: chunk.item.sourceCode,
         stdins: chunk.members.map((m) => m.stdin),
         wallTimeLimitSec: chunk.item.wallTimeLimitSec,
-        memoryLimitKb: chunk.item.memoryLimitKb
+        memoryLimitKb: chunk.item.memoryLimitKb,
+        // Batch has no wait mode; callers poll tokens, so it can use the bulk queue
+        // and leave the interactive workers free for callers waiting on one result.
+        queue: BULK_QUEUE_NAME
       });
       succeeded++;
       chunk.members.forEach((m, i) => {
