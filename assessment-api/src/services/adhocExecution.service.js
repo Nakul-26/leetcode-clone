@@ -79,7 +79,8 @@ export function parseToken(token) {
 // ---------------------------------------------------------------------------
 // Enqueue
 // ---------------------------------------------------------------------------
-async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeLimitSec, memoryLimitKb, queue = INTERACTIVE_QUEUE_NAME }) {
+async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeLimitSec, memoryLimitKb, queue = INTERACTIVE_QUEUE_NAME, requestId }) {
+  const createStartedAt = Date.now();
   const submission = await Submission.create({
     kind: "adhoc",
     code: sourceCode,
@@ -90,6 +91,7 @@ async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeL
     status: "Pending",
     expiresAt: new Date(Date.now() + ADHOC_TTL_MS)
   });
+  const createMs = Date.now() - createStartedAt;
 
   const message = {
     schemaVersion: "v2",
@@ -107,12 +109,17 @@ async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeL
   if (wallTimeLimitSec) message.timeLimitMs = Math.round(Math.min(wallTimeLimitSec, MAX_WALL_TIME_SEC) * 1000);
   if (memoryLimitKb) message.memoryLimitMb = Math.max(1, Math.round(Math.min(memoryLimitKb, MAX_MEMORY_KB) / 1024));
 
+  const publishStartedAt = Date.now();
   try {
     await publishSubmissionMessage(message, { queue });
   } catch (err) {
     // Nothing will ever process this row, so don't leave it Pending.
     await Submission.updateOne({ _id: submission._id }, { $set: { status: "Error", output: "Queue unavailable" } });
     throw err;
+  }
+  const publishMs = Date.now() - publishStartedAt;
+  if (requestId && (createMs >= 500 || publishMs >= 500)) {
+    console.warn(`[CODEASSESS_BATCH_ENQUEUE] req=${requestId} submission=${submission._id} create_ms=${createMs} publish_ms=${publishMs}`);
   }
   return submission._id.toString();
 }
@@ -132,7 +139,7 @@ export async function enqueueAdHoc({ apiClient, languageId, sourceCode, stdin, w
  * submission. Returns one entry per input item, in input order: `{ token }` or `{ error }`.
  * Order matters: callers match results to inputs by position.
  */
-export async function enqueueBatch({ apiClient, items }) {
+export async function enqueueBatch({ apiClient, items, requestId }) {
   const results = new Array(items.length);
   const groups = new Map();
 
@@ -167,6 +174,7 @@ export async function enqueueBatch({ apiClient, items }) {
         stdins: chunk.members.map((m) => m.stdin),
         wallTimeLimitSec: chunk.item.wallTimeLimitSec,
         memoryLimitKb: chunk.item.memoryLimitKb,
+        requestId,
         // Batch has no wait mode; callers poll tokens, so it can use the bulk queue
         // and leave the interactive workers free for callers waiting on one result.
         queue: BULK_QUEUE_NAME
@@ -222,7 +230,13 @@ export async function findOwned(token, apiClientId) {
 export async function findOwnedMany(tokens, apiClientId) {
   const parsed = tokens.map(parseToken);
   const ids = [...new Set(parsed.map((p) => p.id).filter((id) => id && mongoose.Types.ObjectId.isValid(id)))];
-  const docs = ids.length ? await Submission.find({ _id: { $in: ids }, kind: "adhoc", apiClientId }).lean() : [];
+  // Poll responses need the verdict and diagnostics fields only. Do not transfer the
+  // complete submission (including student source and unrelated metadata) on every poll.
+  const docs = ids.length
+    ? await Submission.find({ _id: { $in: ids }, kind: "adhoc", apiClientId })
+      .select("_id status output testResult language code")
+      .lean()
+    : [];
   const byId = new Map(docs.map((d) => [String(d._id), d]));
   return parsed.map((p) => (p.id && byId.has(p.id) ? byId.get(p.id) : null));
 }

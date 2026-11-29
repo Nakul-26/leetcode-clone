@@ -163,21 +163,30 @@ export async function submitBatch(req, res) {
 
   // The whole batch is admitted or refused together, in test cases. Admitting part of it would
   // leave the caller to work out which items ran.
+  const admissionStartedAt = Date.now();
   const admission = await admitApiClient(req.apiClient, valid.length);
+  const admissionMs = Date.now() - admissionStartedAt;
   if (!admission.allowed) return sendQuotaDenied(res, admission);
 
   let queued = [];
+  const enqueueStartedAt = Date.now();
   try {
-    queued = valid.length ? await enqueueBatch({ apiClient: req.apiClient, items: valid }) : [];
+    queued = valid.length ? await enqueueBatch({ apiClient: req.apiClient, items: valid, requestId: req.id }) : [];
   } catch (err) {
     await admission.refund();
     throw err;
   }
+  const enqueueMs = Date.now() - enqueueStartedAt;
   // Items that were refused individually (unsupported language, queue error) did no work.
   const rejected = queued.filter((q) => q.error).length;
   if (rejected > 0) await admission.refund(rejected);
   let next = 0;
   const out = prepared.map((p) => (p.invalid ? { error: p.invalid } : queued[next++]));
+  const totalMs = admissionMs + enqueueMs;
+  res.setHeader("Server-Timing", `key_auth;dur=${Number(req.apiClientAuthMs || 0).toFixed(1)}, admission;dur=${admissionMs}, enqueue;dur=${enqueueMs}`);
+  if (totalMs >= 1000) {
+    console.warn(`[CODEASSESS_BATCH_POST] req=${req.id} cases=${valid.length} admission_ms=${admissionMs} enqueue_ms=${enqueueMs} rejected=${rejected}`);
+  }
   return res.status(201).json(out);
 }
 
@@ -195,9 +204,18 @@ export async function getBatch(req, res) {
       error: `number of tokens should be less than or equal to ${MAX_BATCH_SIZE}`
     });
   }
+  const queryStartedAt = Date.now();
   const docs = await findOwnedMany(tokens, req.apiClient._id);
+  const queryMs = Date.now() - queryStartedAt;
+  const shapeStartedAt = Date.now();
+  const submissions = docs.map((doc, i) => (doc ? toApiResponse(doc, tokens[i]) : null));
+  const shapeMs = Date.now() - shapeStartedAt;
+  res.setHeader("Server-Timing", `key_auth;dur=${Number(req.apiClientAuthMs || 0).toFixed(1)}, submission_query;dur=${queryMs}, response_shape;dur=${shapeMs}`);
+  if (queryMs >= 1000 || shapeMs >= 1000) {
+    console.warn(`[CODEASSESS_BATCH_GET] req=${req.id} tokens=${tokens.length} key_auth_ms=${req.apiClientAuthMs || 0} submission_query_ms=${queryMs} response_shape_ms=${shapeMs}`);
+  }
   return res.status(200).json({
-    submissions: docs.map((doc, i) => (doc ? toApiResponse(doc, tokens[i]) : null))
+    submissions
   });
 }
 

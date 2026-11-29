@@ -55,7 +55,9 @@ export function apiClientAuth({ scope, extractKey, legacySecret, legacyLabel, un
 
     try {
       if (looksLikeApiKey(presented)) {
+        const authStartedAt = Date.now();
         const client = await ApiClient.findOne({ keyHash: hashApiKey(presented) });
+        req.apiClientAuthMs = Date.now() - authStartedAt;
 
         // A revoked or unknown key and a wrong scope all return the same 401 with
         // the same body: distinguishing them would tell a caller probing keys

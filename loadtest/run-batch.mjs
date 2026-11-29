@@ -92,13 +92,40 @@ const pct = (values, q) => values.length ? values[Math.min(values.length - 1, Ma
 
 async function fetchJson(url, init, deadline) {
   const remainingMs = Math.max(1, deadline - Date.now());
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(remainingMs) });
+  const requestStartedAt = Date.now();
+  let response;
+  try {
+    response = await fetch(url, { ...init, signal: AbortSignal.timeout(remainingMs) });
+  } catch (error) {
+    error.requestMeta = { requestMs: Date.now() - requestStartedAt, method: init.method || "GET", path: new URL(url).pathname };
+    throw error;
+  }
+  const meta = {
+    requestMs: Date.now() - requestStartedAt,
+    method: init.method || "GET",
+    path: new URL(url).pathname,
+    status: response.status,
+    server: response.headers.get("server"),
+    cfRay: response.headers.get("cf-ray"),
+    via: response.headers.get("via"),
+    requestId: response.headers.get("x-request-id"),
+    serverTiming: response.headers.get("server-timing")
+  };
   const text = await response.text();
+  if (!response.ok) {
+    const error = new Error(`HTTP ${response.status}: ${text.slice(0, 300)}`);
+    error.httpStatus = response.status;
+    error.requestMeta = meta;
+    throw error;
+  }
   let body;
   try { body = text ? JSON.parse(text) : {}; }
-  catch { throw new Error(`HTTP ${response.status}: non-JSON response ${text.slice(0, 200)}`); }
-  if (!response.ok) throw new Error(`HTTP ${response.status}: ${JSON.stringify(body).slice(0, 300)}`);
-  return body;
+  catch {
+    const error = new Error(`HTTP ${response.status}: non-JSON response ${text.slice(0, 200)}`);
+    error.requestMeta = meta;
+    throw error;
+  }
+  return { body, meta };
 }
 
 async function acquire(sem) {
@@ -131,35 +158,45 @@ async function runStudent(index, scheduledAt, sem) {
   }));
   let postMs = null;
   let pollRequests = 0;
+  const pollRequestMs = [];
+  let stage = "post";
+  let tokens = [];
+  let postMeta = null;
 
   try {
     const postStart = Date.now();
-    const created = await fetchJson(`${BASE}/submissions/batch?base64_encoded=true`, {
+    const postResult = await fetchJson(`${BASE}/submissions/batch?base64_encoded=true`, {
       method: "POST", headers: HEADERS, body: JSON.stringify({ submissions })
     }, deadline);
-    postMs = Date.now() - postStart;
+    postMeta = postResult.meta;
+    postMs = postResult.meta.requestMs;
+    const created = postResult.body;
     if (!Array.isArray(created) || created.length !== config.cases) {
       throw new Error(`batch POST returned ${Array.isArray(created) ? created.length : "no"} entries; expected ${config.cases}`);
     }
     const errors = created.filter((entry) => !entry?.token);
     if (errors.length) throw new Error(`batch rejected ${errors.length}/${config.cases} cases: ${JSON.stringify(errors[0]).slice(0, 200)}`);
-    const tokens = created.map((entry) => entry.token);
+    tokens = created.map((entry) => entry.token);
     let results = new Array(tokens.length).fill(null);
     let pending = true;
+    stage = "poll";
     while (pending) {
       if (Date.now() >= deadline) throw new Error(`timed out after ${config.timeoutMs} ms while polling`);
       await sleep(Math.min(config.pollMs * (0.9 + Math.random() * 0.2), Math.max(1, deadline - Date.now())));
-      const polled = await fetchJson(`${BASE}/submissions/batch?tokens=${tokens.join(",")}`, {
+      const pollResult = await fetchJson(`${BASE}/submissions/batch?tokens=${tokens.join(",")}`, {
         method: "GET", headers: HEADERS
       }, deadline);
       pollRequests++;
+      pollRequestMs.push(pollResult.meta.requestMs);
+      const polled = pollResult.body;
       if (!Array.isArray(polled.submissions) || polled.submissions.length !== tokens.length) {
         throw new Error("batch poll response length did not match submitted tokens");
       }
-      results = polled.submissions;
+      results = pollResult.body.submissions;
       pending = results.some((result) => !result || result.status?.id === 1 || result.status?.id === 2);
     }
 
+    stage = "verify";
     const bad = [];
     results.forEach((result, caseIndex) => {
       const output = result.stdout ? Buffer.from(result.stdout, "base64").toString("utf8").trim() : "";
@@ -172,16 +209,22 @@ async function runStudent(index, scheduledAt, sem) {
       index, lang, scheduledAt, startedAt: actualStart, finishedAt,
       startDelayMs: actualStart - scheduledAt, postMs, completionMs: finishedAt - actualStart,
       endToEndMs: finishedAt - scheduledAt, cases: config.cases,
-      ok: bad.length === 0, failedCases: bad.length, pollRequests,
+      postMeta, pollRequestMs, ok: bad.length === 0, failureKind: bad.length ? "verdict" : undefined,
+      failedCases: bad.length, unverifiedCases: 0, pollRequests,
       ...(bad.length ? { errors: bad.slice(0, 3) } : {})
     };
   } catch (error) {
     const finishedAt = Date.now();
+    const failureKind = error.httpStatus === 504 ? "gateway_timeout"
+      : error.httpStatus ? "http_error"
+        : error.name === "TimeoutError" ? "client_timeout" : "transport_error";
     return {
       index, lang, scheduledAt, startedAt: actualStart, finishedAt,
       startDelayMs: actualStart - scheduledAt, postMs, completionMs: finishedAt - actualStart,
       endToEndMs: finishedAt - scheduledAt, cases: config.cases,
-      ok: false, failedCases: config.cases, pollRequests,
+      ok: false, failureKind, stage, failedCases: 0, unverifiedCases: config.cases, pollRequests,
+      postMeta, pollRequestMs, failedRequest: error.requestMeta,
+      ...(tokens.length ? { tokens } : {}),
       errors: [{ error: String(error.message || error).slice(0, 400) }]
     };
   } finally {
@@ -206,13 +249,19 @@ const finishedAt = Date.now();
 const durationSec = (finishedAt - runStart) / 1000;
 const success = results.filter((result) => result.ok);
 const latency = (field) => results.map((result) => result[field]).filter(Number.isFinite).sort((a, b) => a - b);
+const pollRequestLatencies = results.flatMap((result) => result.pollRequestMs || []).sort((a, b) => a - b);
+const p95 = (values) => values.length ? values[Math.min(values.length - 1, Math.floor(0.95 * values.length))] : null;
 const summary = {
   students: config.students,
   successfulStudents: success.length,
   failedStudents: results.length - success.length,
+  gatewayTimeoutStudents: results.filter((result) => result.failureKind === "gateway_timeout").length,
+  otherTransportFailureStudents: results.filter((result) => result.failureKind && result.failureKind !== "gateway_timeout" && result.failureKind !== "verdict").length,
+  verdictFailureStudents: results.filter((result) => result.failureKind === "verdict").length,
   casesPerStudent: config.cases,
-  casesPassed: results.reduce((sum, result) => sum + result.cases - result.failedCases, 0),
+  casesPassed: results.reduce((sum, result) => sum + result.cases - result.failedCases - (result.unverifiedCases || 0), 0),
   casesFailed: results.reduce((sum, result) => sum + result.failedCases, 0),
+  casesUnverified: results.reduce((sum, result) => sum + (result.unverifiedCases || 0), 0),
   durationSec,
   offeredStudentsPerMin: Math.round(config.students / config.rampSeconds * 60),
   completedStudentsPerMin: Math.round(success.length / durationSec * 60),
@@ -223,6 +272,8 @@ const summary = {
   judgeAndPollP95Ms: pct(latency("completionMs"), 0.95),
   startDelayP95Ms: pct(latency("startDelayMs"), 0.95),
   pollRequests: results.reduce((sum, result) => sum + result.pollRequests, 0),
+  pollRequestP50Ms: pollRequestLatencies.length ? pollRequestLatencies[Math.floor(0.5 * pollRequestLatencies.length)] : null,
+  pollRequestP95Ms: p95(pollRequestLatencies),
   languages: config.langs.map((lang) => {
     const subset = results.filter((result) => result.lang === lang);
     return { lang, students: subset.length, passed: subset.filter((result) => result.ok).length, failed: subset.filter((result) => !result.ok).length };
