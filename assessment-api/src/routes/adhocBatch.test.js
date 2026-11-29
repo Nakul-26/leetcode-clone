@@ -14,6 +14,7 @@ import User from "../../models/User.mjs";
 import College from "../../models/College.mjs";
 import ApiClient from "../../models/ApiClient.mjs";
 import Submission from "../../models/Submission.mjs";
+import { notifySubmissionDone } from "../services/submissionEvents.service.js";
 
 const b64 = (s) => Buffer.from(s).toString("base64");
 const unb64 = (s) => Buffer.from(s, "base64").toString();
@@ -173,6 +174,33 @@ describe("Batch endpoint: same-source coalescing", () => {
       const res = await post(key, [item("1"), item("2")]);
       const out = (await get(key, res.body.map((r) => r.token))).body.submissions;
       expect(out.every((o) => o.status.id === 1 && o.stdout === null)).toBe(true);
+    });
+
+    it("long-polls until a batch submission completes, then returns the regular response", async () => {
+      const res = await post(key, [item("1"), item("2")]);
+      const id = res.body[0].token.split(".")[0];
+      const finishAfterWaitStarts = setTimeout(async () => {
+        await finish(id, { status: "Accepted", details: [
+          { passed: true, stdout: "1\n" }, { passed: true, stdout: "2\n" }
+        ] });
+        notifySubmissionDone(id);
+      }, 100);
+
+      const response = await request(app)
+        .get(`/api/codeAssess/submissions/batch?tokens=${res.body.map((r) => r.token).join(",")}&wait_ms=5000`)
+        .set("x-rapidapi-key", key);
+      clearTimeout(finishAfterWaitStarts);
+      expect(response.status).toBe(200);
+      expect(response.body.submissions.map((entry) => entry.status.id)).toEqual([3, 3]);
+      expect(response.headers["server-timing"]).toContain("event_wait");
+    });
+
+    it("bounds the batch long-poll duration", async () => {
+      const response = await request(app)
+        .get("/api/codeAssess/submissions/batch?tokens=bad&wait_ms=10001")
+        .set("x-rapidapi-key", key);
+      expect(response.status).toBe(422);
+      expect(response.body.error).toMatch(/wait_ms/);
     });
 
     it("a case index with no recorded result is an internal error, not someone else's output", async () => {

@@ -1,6 +1,6 @@
 import { runRawCodeAssess } from "../services/codeAssessShim.service.js";
 import {
-  enqueueAdHoc, enqueueBatch, waitForCompletion, findOwned, findOwnedMany, toApiResponse, MAX_BATCH_SIZE, MAX_SOURCE_BYTES
+  enqueueAdHoc, enqueueBatch, waitForCompletion, waitForBatchCompletion, findOwned, findOwnedMany, toApiResponse, MAX_BATCH_SIZE, MAX_SOURCE_BYTES
 } from "../services/adhocExecution.service.js";
 import { admitApiClient } from "../services/apiClientQuota.service.js";
 import { checkTestCases } from "../services/testCaseCheck.service.js";
@@ -204,13 +204,33 @@ export async function getBatch(req, res) {
       error: `number of tokens should be less than or equal to ${MAX_BATCH_SIZE}`
     });
   }
-  const queryStartedAt = Date.now();
-  const docs = await findOwnedMany(tokens, req.apiClient._id);
-  const queryMs = Date.now() - queryStartedAt;
+  const requestedWait = req.query.wait_ms;
+  const waitMs = requestedWait === undefined ? 0 : Number(requestedWait);
+  if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > 10_000) {
+    return res.status(422).json({ error: "wait_ms must be an integer between 0 and 10000" });
+  }
+  let docs;
+  let queryMs;
+  let waitedMs = 0;
+  if (waitMs > 0) {
+    const abortController = new AbortController();
+    const onClose = () => { if (!res.writableFinished) abortController.abort(); };
+    res.once("close", onClose);
+    try {
+      const result = await waitForBatchCompletion(tokens, req.apiClient._id, waitMs, abortController.signal);
+      ({ docs, queryMs, waitedMs } = result);
+    } finally {
+      res.removeListener("close", onClose);
+    }
+  } else {
+    const queryStartedAt = Date.now();
+    docs = await findOwnedMany(tokens, req.apiClient._id);
+    queryMs = Date.now() - queryStartedAt;
+  }
   const shapeStartedAt = Date.now();
   const submissions = docs.map((doc, i) => (doc ? toApiResponse(doc, tokens[i]) : null));
   const shapeMs = Date.now() - shapeStartedAt;
-  res.setHeader("Server-Timing", `key_auth;dur=${Number(req.apiClientAuthMs || 0).toFixed(1)}, submission_query;dur=${queryMs}, response_shape;dur=${shapeMs}`);
+  res.setHeader("Server-Timing", `key_auth;dur=${Number(req.apiClientAuthMs || 0).toFixed(1)}, submission_query;dur=${queryMs}, event_wait;dur=${waitedMs}, response_shape;dur=${shapeMs}`);
   if (queryMs >= 1000 || shapeMs >= 1000) {
     console.warn(`[CODEASSESS_BATCH_GET] req=${req.id} tokens=${tokens.length} key_auth_ms=${req.apiClientAuthMs || 0} submission_query_ms=${queryMs} response_shape_ms=${shapeMs}`);
   }

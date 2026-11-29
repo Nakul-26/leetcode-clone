@@ -166,7 +166,7 @@ Measured on GO Judge itself with six test cases and identical results:
 - A batch does **not** support `wait`. Poll for it.
 - Admitted or refused as a whole against your quota, in test cases.
 
-### Poll
+### Poll or wait for a completion
 
 `GET {BASE}/submissions/batch?tokens=tokenA,tokenB,tokenC` (up to 20 tokens) answers
 
@@ -176,6 +176,16 @@ Measured on GO Judge itself with six test cases and identical results:
 
 in the order you asked. An unknown, expired or foreign token is `null`. Poll until every entry has a
 `status.id` other than `1` or `2`.
+
+To avoid frequent repeat requests, callers may add `wait_ms` (an integer from 1 to 10000):
+
+`GET {BASE}/submissions/batch?tokens=tokenA,tokenB,tokenC&wait_ms=5000`
+
+The server waits for a judge completion event for any token, then returns the same batch snapshot.
+If no completion arrives before the deadline, it returns the current statuses. Repeat the request
+only while at least one result is pending. The wait is bounded, uses the existing Redis completion
+channel with a slow database fallback, and is cancelled if the caller disconnects. Callers that
+omit `wait_ms` keep the existing immediate-poll behavior.
 
 ### Reading a coalesced group
 

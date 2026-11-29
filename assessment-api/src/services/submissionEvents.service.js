@@ -56,10 +56,11 @@ export function notifySubmissionDone(id) {
 // that lands between the read and the wait is not missed. wait(maxMs) resolves when the judge
 // reports the submission done or after the poll interval, whichever comes first; cancel()
 // must be called once the caller stops waiting.
-export function watchSubmission(id) {
+export function watchSubmission(id, { fallbackPollMs } = {}) {
   const key = String(id);
   let pending = false; // signalled while nobody was waiting
   let wakeUp = null;
+  let finishWait = null;
   const watcher = {
     signal() {
       if (wakeUp) wakeUp();
@@ -75,19 +76,22 @@ export function watchSubmission(id) {
         pending = false;
         return Promise.resolve();
       }
-      const ms = Math.max(0, Math.min(maxMs, listening ? FALLBACK_POLL_MS : POLL_MS_WITHOUT_LISTENER));
+      const fallbackMs = fallbackPollMs ?? (listening ? FALLBACK_POLL_MS : POLL_MS_WITHOUT_LISTENER);
+      const ms = Math.max(0, Math.min(maxMs, fallbackMs));
       return new Promise((resolve) => {
         const timer = setTimeout(done, ms);
         function done() {
           clearTimeout(timer);
           wakeUp = null;
+          finishWait = null;
           resolve();
         }
         wakeUp = done;
+        finishWait = done;
       });
     },
     cancel() {
-      wakeUp = null;
+      finishWait?.();
       const set = waiters.get(key);
       if (!set) return;
       set.delete(watcher);

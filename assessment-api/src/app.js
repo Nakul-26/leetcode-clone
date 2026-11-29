@@ -70,10 +70,12 @@ app.use((req, res, next) => {
   res.setHeader("x-request-id", req.id);
   const isCodeAssessBatch = /^\/api(?:\/v1)?\/codeAssess\/submissions\/batch\/?(?:\?|$)/.test(req.url);
   if (isCodeAssessBatch) {
+    const waitMs = Number(new URL(req.url, "http://localhost").searchParams.get("wait_ms") || 0);
+    const slowRequestMs = waitMs > 0 ? 15_000 : 1000;
     const startedAt = Date.now();
     res.once("finish", () => {
       const durationMs = Date.now() - startedAt;
-      if (res.statusCode >= 500 || durationMs >= 1000) {
+      if (res.statusCode >= 500 || durationMs >= slowRequestMs) {
         console.warn(`[CODEASSESS_BATCH_HTTP] req=${req.id} method=${req.method} status=${res.statusCode} duration_ms=${durationMs}`);
       }
     });

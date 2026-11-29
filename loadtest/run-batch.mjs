@@ -42,6 +42,7 @@ Options:
   --ramp-seconds=N       Arrival window (1..3600; default 30)
   --max-in-flight=N      Concurrent students (1..5000; default 100)
   --poll-ms=N            Poll interval, ms (250..10000; default 1000)
+  --wait-ms=N            Long-poll GET wait, ms (0..10000; default 0/off)
   --timeout-ms=N         Per-student deadline, ms (5000..600000; default 180000)
   --time-limit-sec=N     Per-case CPU limit (default 2)
   --memory-limit-kb=N    Per-case memory limit (default 262144)
@@ -65,6 +66,7 @@ const config = {
   rampSeconds: intOption("ramp-seconds", 30),
   maxInFlight: intOption("max-in-flight", 100),
   pollMs: intOption("poll-ms", 1000),
+  waitMs: intOption("wait-ms", 0),
   timeoutMs: intOption("timeout-ms", 180000),
   timeLimitSec: Number(option("time-limit-sec", "2")),
   memoryLimitKb: intOption("memory-limit-kb", 262144),
@@ -77,6 +79,7 @@ if (config.cases < 1 || config.cases > 20) throw new Error("--cases must be betw
 if (config.rampSeconds < 1 || config.rampSeconds > 3600) throw new Error("--ramp-seconds must be between 1 and 3600");
 if (config.maxInFlight < 1 || config.maxInFlight > 5000) throw new Error("--max-in-flight must be between 1 and 5000");
 if (config.pollMs < 250 || config.pollMs > 10000) throw new Error("--poll-ms must be between 250 and 10000");
+if (config.waitMs < 0 || config.waitMs > 10000) throw new Error("--wait-ms must be between 0 and 10000");
 if (config.timeoutMs < 5000 || config.timeoutMs > 600000) throw new Error("--timeout-ms must be between 5000 and 600000");
 if (!Number.isFinite(config.timeLimitSec) || config.timeLimitSec <= 0 || config.timeLimitSec > 60) throw new Error("--time-limit-sec must be >0 and <=60");
 if (!Number.isInteger(config.memoryLimitKb) || config.memoryLimitKb < 1 || config.memoryLimitKb > 2097152) throw new Error("--memory-limit-kb must be between 1 and 2097152");
@@ -182,8 +185,11 @@ async function runStudent(index, scheduledAt, sem) {
     stage = "poll";
     while (pending) {
       if (Date.now() >= deadline) throw new Error(`timed out after ${config.timeoutMs} ms while polling`);
-      await sleep(Math.min(config.pollMs * (0.9 + Math.random() * 0.2), Math.max(1, deadline - Date.now())));
-      const pollResult = await fetchJson(`${BASE}/submissions/batch?tokens=${tokens.join(",")}`, {
+      if (config.waitMs === 0) {
+        await sleep(Math.min(config.pollMs * (0.9 + Math.random() * 0.2), Math.max(1, deadline - Date.now())));
+      }
+      const waitQuery = config.waitMs > 0 ? `&wait_ms=${config.waitMs}` : "";
+      const pollResult = await fetchJson(`${BASE}/submissions/batch?tokens=${tokens.join(",")}${waitQuery}`, {
         method: "GET", headers: HEADERS
       }, deadline);
       pollRequests++;
@@ -235,7 +241,7 @@ async function runStudent(index, scheduledAt, sem) {
 const startedAt = new Date().toISOString();
 const runStart = Date.now();
 console.log(`batch-poll: ${config.students} students, ${config.cases} cases/student, langs=${config.langs.join(",")}`);
-console.log(`arrival ramp=${config.rampSeconds}s, max in-flight=${config.maxInFlight}, poll=${config.pollMs}ms, timeout=${config.timeoutMs}ms`);
+console.log(`arrival ramp=${config.rampSeconds}s, max in-flight=${config.maxInFlight}, poll=${config.waitMs ? `long wait ${config.waitMs}ms` : `${config.pollMs}ms interval`}, timeout=${config.timeoutMs}ms`);
 console.log(`target=${BASE}; source is unique per student; each batch compiles once per API coalesced chunk`);
 
 const sem = { active: 0, limit: config.maxInFlight, waiters: [] };

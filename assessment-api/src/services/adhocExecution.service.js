@@ -217,6 +217,58 @@ export async function waitForCompletion(token, apiClientId, waitMs = DEFAULT_WAI
   }
 }
 
+// Batch long polling: one HTTP request waits for a completion event for any owned token,
+// then returns the current batch snapshot. The database fallback is deliberately slow here;
+// unlike the legacy wait=true path, a lost Redis notification must not turn a held connection
+// into a rapid Mongo polling loop.
+export async function waitForBatchCompletion(tokens, apiClientId, waitMs, signal) {
+  const ids = [...new Set(tokens.map((token) => parseToken(token).id)
+    .filter((id) => id && mongoose.Types.ObjectId.isValid(id)))];
+  const watches = ids.map((id) => watchSubmission(id, { fallbackPollMs: 5000 }));
+  const deadline = Date.now() + waitMs;
+  let waitedMs = 0;
+  let queryMs = 0;
+
+  const read = async () => {
+    const startedAt = Date.now();
+    const docs = await findOwnedMany(tokens, apiClientId);
+    queryMs += Date.now() - startedAt;
+    return docs;
+  };
+
+  try {
+    let docs = await read();
+    while (!signal?.aborted && docs.some((doc) => doc && ["Pending", "Running"].includes(doc.status))) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) break;
+
+      const waitStartedAt = Date.now();
+      let removeAbortListener;
+      const eventWait = Promise.race(watches.map((watch) => watch.wait(remainingMs)));
+      if (signal) {
+        await Promise.race([
+          eventWait,
+          new Promise((resolve) => {
+            const onAbort = () => resolve();
+            signal.addEventListener("abort", onAbort, { once: true });
+            removeAbortListener = () => signal.removeEventListener("abort", onAbort);
+            if (signal.aborted) resolve();
+          })
+        ]);
+      } else {
+        await eventWait;
+      }
+      removeAbortListener?.();
+      waitedMs += Date.now() - waitStartedAt;
+      if (signal?.aborted) break;
+      docs = await read();
+    }
+    return { docs, queryMs, waitedMs };
+  } finally {
+    for (const watch of watches) watch.cancel();
+  }
+}
+
 // Scoped to the owning client: another client's token is indistinguishable from a
 // missing one, so a token can't be used to read someone else's submission.
 export async function findOwned(token, apiClientId) {
