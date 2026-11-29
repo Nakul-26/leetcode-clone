@@ -528,8 +528,27 @@ async function api(path, init = {}) {
     await sleep(wait * 1000);                       // wait the full time, then try again
     return api(path, init);
   }
-  if (!res.ok) throw new Error(`GO Judge ${res.status}: ${await res.text()}`);
+  if (!res.ok) {
+    const error = new Error(`GO Judge ${res.status}: ${await res.text()}`);
+    error.status = res.status;
+    throw error;
+  }
   return res.json();
+}
+
+async function pollBatch(tokens) {
+  const query = new URLSearchParams({ tokens: tokens.join(","), wait_ms: "10000" });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await api(`/submissions/batch?${query}`, {
+        signal: AbortSignal.timeout(15000), // client/proxy timeout must exceed wait_ms
+      });
+    } catch (error) {
+      // GET is safe to retry after transient gateway failures; never apply this retry to POST.
+      if (![502, 503, 504].includes(error.status) || attempt >= 3) throw error;
+      await sleep(Math.min(250 * 2 ** attempt, 2000));
+    }
+  }
 }
 
 async function run(languageId, source, stdin) {
@@ -563,9 +582,8 @@ async function grade(languageId, source, cases) {            // cases: [{ input,
 
   let results;
   for (let i = 0; i < 120; i++) {
-    ({ submissions: results } = await api(`/submissions/batch?tokens=${tokens.join(",")}`));
+    ({ submissions: results } = await pollBatch(tokens));
     if (results.every((r) => r && r.status.id > 2)) break;
-    await sleep(300);
   }
   return results.map((r, i) => ({
     passed: r.status.id === 3 && unb64(r.stdout).trim() === cases[i].expected.trim(),
