@@ -19,21 +19,28 @@ const dlxDeclared = new WeakSet();
 // (JUDGE_FIX_PLAN R7). Any failure is a 503, and callers mark the row Error and refund.
 export async function publishSubmissionMessage(messageBody, { queue = BULK_QUEUE_NAME } = {}) {
   try {
+    let started = performance.now();
     const channel = await initRabbit();
+    const rabbitInitMs = performance.now() - started;
 
+    let topologyMs = 0;
     if (!dlxDeclared.has(channel)) {
+      started = performance.now();
       await channel.assertExchange(DLX_NAME, "direct", { durable: true });
       await channel.assertQueue(DLQ_NAME, { durable: true });
       await channel.bindQueue(DLQ_NAME, DLX_NAME, "");
+      topologyMs = performance.now() - started;
       dlxDeclared.add(channel);
     }
 
+    started = performance.now();
     const q = await channel.assertQueue(queue, {
       durable: true,
       arguments: {
         "x-dead-letter-exchange": DLX_NAME
       }
     });
+    const queueAssertMs = performance.now() - started;
 
     // Backpressure Protection
     if (q.messageCount >= MAX_QUEUE_DEPTH) {
@@ -43,7 +50,10 @@ export async function publishSubmissionMessage(messageBody, { queue = BULK_QUEUE
       throw error;
     }
 
+    started = performance.now();
     await sendConfirmed(channel, queue, Buffer.from(JSON.stringify({ ...messageBody, queuedAtUnixMs: Date.now() })), { persistent: true });
+    const publisherConfirmMs = performance.now() - started;
+    return { rabbitInitMs, topologyMs, queueAssertMs, publisherConfirmMs };
   } catch (err) {
     if (err.status === 503) throw err; // Pass backpressure error through
     console.error("RabbitMQ Publish Error:", err);

@@ -257,6 +257,22 @@ const success = results.filter((result) => result.ok);
 const latency = (field) => results.map((result) => result[field]).filter(Number.isFinite).sort((a, b) => a - b);
 const pollRequestLatencies = results.flatMap((result) => result.pollRequestMs || []).sort((a, b) => a - b);
 const p95 = (values) => values.length ? values[Math.min(values.length - 1, Math.floor(0.95 * values.length))] : null;
+const postTimingSamples = new Map();
+for (const result of results) {
+  const header = result.postMeta?.serverTiming;
+  if (!header) continue;
+  for (const metric of header.split(",")) {
+    const match = metric.trim().match(/^([\w-]+);dur=([\d.]+)$/);
+    if (!match) continue;
+    const values = postTimingSamples.get(match[1]) || [];
+    values.push(Number(match[2]));
+    postTimingSamples.set(match[1], values);
+  }
+}
+const postServerTimingMs = Object.fromEntries([...postTimingSamples].map(([name, values]) => {
+  values.sort((a, b) => a - b);
+  return [name, { samples: values.length, p50: pct(values, 0.5), p95: pct(values, 0.95) }];
+}));
 const summary = {
   students: config.students,
   successfulStudents: success.length,
@@ -280,6 +296,8 @@ const summary = {
   pollRequests: results.reduce((sum, result) => sum + result.pollRequests, 0),
   pollRequestP50Ms: pollRequestLatencies.length ? pollRequestLatencies[Math.floor(0.5 * pollRequestLatencies.length)] : null,
   pollRequestP95Ms: p95(pollRequestLatencies),
+  // These are per-POST application spans, independent of client/proxy time.
+  postServerTimingMs,
   languages: config.langs.map((lang) => {
     const subset = results.filter((result) => result.lang === lang);
     return { lang, students: subset.length, passed: subset.filter((result) => result.ok).length, failed: subset.filter((result) => !result.ok).length };

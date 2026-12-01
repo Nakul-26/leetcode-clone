@@ -170,8 +170,23 @@ export async function submitBatch(req, res) {
 
   let queued = [];
   const enqueueStartedAt = Date.now();
+  const enqueueStages = {
+    submissionCreateMs: 0,
+    publishTotalMs: 0,
+    rabbitInitMs: 0,
+    topologyMs: 0,
+    queueAssertMs: 0,
+    publisherConfirmMs: 0
+  };
   try {
-    queued = valid.length ? await enqueueBatch({ apiClient: req.apiClient, items: valid, requestId: req.id }) : [];
+    queued = valid.length ? await enqueueBatch({
+      apiClient: req.apiClient,
+      items: valid,
+      requestId: req.id,
+      onGroupTiming(timing) {
+        for (const key of Object.keys(enqueueStages)) enqueueStages[key] += timing[key] || 0;
+      }
+    }) : [];
   } catch (err) {
     await admission.refund();
     throw err;
@@ -183,7 +198,8 @@ export async function submitBatch(req, res) {
   let next = 0;
   const out = prepared.map((p) => (p.invalid ? { error: p.invalid } : queued[next++]));
   const totalMs = admissionMs + enqueueMs;
-  res.setHeader("Server-Timing", `key_auth;dur=${Number(req.apiClientAuthMs || 0).toFixed(1)}, admission;dur=${admissionMs}, enqueue;dur=${enqueueMs}`);
+  const stageHeader = Object.entries(enqueueStages).map(([key, value]) => `${key};dur=${value.toFixed(1)}`).join(", ");
+  res.setHeader("Server-Timing", `key_auth;dur=${Number(req.apiClientAuthMs || 0).toFixed(1)}, admission;dur=${admissionMs}, ${stageHeader}, enqueue;dur=${enqueueMs}`);
   if (totalMs >= 1000) {
     console.warn(`[CODEASSESS_BATCH_POST] req=${req.id} cases=${valid.length} admission_ms=${admissionMs} enqueue_ms=${enqueueMs} rejected=${rejected}`);
   }

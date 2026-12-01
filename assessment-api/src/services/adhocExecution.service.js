@@ -79,7 +79,7 @@ export function parseToken(token) {
 // ---------------------------------------------------------------------------
 // Enqueue
 // ---------------------------------------------------------------------------
-async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeLimitSec, memoryLimitKb, queue = INTERACTIVE_QUEUE_NAME, requestId }) {
+async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeLimitSec, memoryLimitKb, queue = INTERACTIVE_QUEUE_NAME, requestId, onGroupTiming }) {
   const createStartedAt = Date.now();
   const submission = await Submission.create({
     kind: "adhoc",
@@ -111,7 +111,12 @@ async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeL
 
   const publishStartedAt = Date.now();
   try {
-    await publishSubmissionMessage(message, { queue });
+    const publishTimings = await publishSubmissionMessage(message, { queue });
+    onGroupTiming?.({
+      submissionCreateMs: createMs,
+      publishTotalMs: Date.now() - publishStartedAt,
+      ...(publishTimings || {})
+    });
   } catch (err) {
     // Nothing will ever process this row, so don't leave it Pending.
     await Submission.updateOne({ _id: submission._id }, { $set: { status: "Error", output: "Queue unavailable" } });
@@ -139,7 +144,7 @@ export async function enqueueAdHoc({ apiClient, languageId, sourceCode, stdin, w
  * submission. Returns one entry per input item, in input order: `{ token }` or `{ error }`.
  * Order matters: callers match results to inputs by position.
  */
-export async function enqueueBatch({ apiClient, items, requestId }) {
+export async function enqueueBatch({ apiClient, items, requestId, onGroupTiming }) {
   const results = new Array(items.length);
   const groups = new Map();
 
@@ -175,6 +180,7 @@ export async function enqueueBatch({ apiClient, items, requestId }) {
         wallTimeLimitSec: chunk.item.wallTimeLimitSec,
         memoryLimitKb: chunk.item.memoryLimitKb,
         requestId,
+        onGroupTiming,
         // Batch has no wait mode; callers poll tokens, so it can use the bulk queue
         // and leave the interactive workers free for callers waiting on one result.
         queue: BULK_QUEUE_NAME

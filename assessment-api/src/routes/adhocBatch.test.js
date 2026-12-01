@@ -48,8 +48,18 @@ describe("Batch endpoint: same-source coalescing", () => {
     request(app).get(`/api/codeAssess/submissions/batch?tokens=${tokens.join(",")}`).set("x-rapidapi-key", k);
 
   it("compiles once: identical source becomes one submission with one test per item", async () => {
+    publishSubmissionMessage.mockResolvedValueOnce({
+      rabbitInitMs: 2,
+      topologyMs: 0.1,
+      queueAssertMs: 1,
+      publisherConfirmMs: 3
+    });
     const res = await post(key, [item("1"), item("2"), item("3")]);
     expect(res.status).toBe(201);
+    expect(res.headers["server-timing"]).toContain("submissionCreateMs;dur=");
+    expect(res.headers["server-timing"]).toContain("publisherConfirmMs;dur=3.0");
+    expect(res.headers["server-timing"]).toContain("queueAssertMs;dur=1.0");
+    expect(res.headers["server-timing"]).toContain("enqueue;dur=");
 
     expect(publishSubmissionMessage).toHaveBeenCalledTimes(1);
     const [msg, opts] = publishSubmissionMessage.mock.calls[0];

@@ -1,0 +1,134 @@
+# Next Week: Submission Platform Performance Plan
+
+## Goal
+
+Improve end-to-end submission throughput and result latency across the queue, API gateway, assessment API backend, and frontend. Use the testing stack for load experiments; do not change Dokploy or production settings during the investigation. Keep student execution isolated in fresh sandbox processes with the current network, filesystem, capability, resource-limit, and cleanup controls.
+
+## Ground rules
+
+- Start with a reproducible baseline on the testing stack and preserve raw client and host telemetry.
+- Change one variable at a time; use matched request mix, concurrency, duration, and source uniqueness for comparisons.
+- Record offered, accepted, completed, failed, and ambiguous submissions; throughput alone is not a success metric.
+- Report p50/p95 submission-to-result latency, gateway status counts, queue depth/age, publish confirms, retries, CPU/memory, and poll volume.
+- Run sustained load only during a confirmed exam-free window. Use unique test labels, bounded runtime, CPU/memory/log caps, and verify cleanup.
+- Stop or roll back a candidate if it increases 5xx/transport failures, loses accepted work, violates bounded admission, or degrades language fairness.
+
+## Work sequence
+
+### 1. Establish the reference path
+
+- Trace one API code submission and one assessment submission from browser through frontend proxy, assessment API, persistence, broker, judge, result persistence, and result retrieval.
+- Add a timing map using existing request IDs and submission IDs; identify which spans already exist and which are missing.
+- Run a short smoke check, then one matched test-stack baseline with a representative language mix and the portal's actual batch/long-poll pattern.
+- Deliverable: sequence diagram, baseline report, and a list of measured—not inferred—dominant waits.
+
+### 2. Queue system
+
+- Inspect RabbitMQ queue types, ready/unacked counts, consumer capacity, prefetch, publish confirms, retry/dead-letter behavior, redelivery, and queue-age visibility.
+- Verify bounded admission/backpressure under an arrival burst and confirm accepted submissions remain recoverable through API and judge restarts.
+- Test one queue tuning change at a time (consumer/prefetch or batching only when telemetry points to broker overhead); compare fairness and oldest-message age as well as throughput.
+- Deliverable: queue health dashboard/report, failure-mode notes, and a measured configuration recommendation. Preserve per-submission artifacts, cancellation, and fallback behavior.
+
+### 3. API gateway and request path
+
+- Measure frontend nginx and API latency separately: connection reuse, request body/response sizes, proxy timeouts, open connections, 429/502/504 counts, and API event-loop pressure.
+- Check gateway behavior during bursts and held long-poll requests; verify keep-alive and timeout settings against the actual maximum request and execution durations.
+- Compare long polling with the current polling cadence using equal submission traffic; track request count and result visibility latency.
+- Deliverable: bottleneck attribution and a small isolated candidate change only if gateway overhead or connection handling is measured as material.
+
+### 4. Assessment API backend
+
+- Profile Mongo query count/latency, Redis operations, event-loop delay, serialization, and per-request CPU on submission, batch retrieval, and result write paths.
+- Review idempotency and ambiguous POST recovery, quota/admission behavior, cancellation, and result persistence under duplicate/retry scenarios.
+- Run focused tests for the hottest measured code path before any load comparison.
+- Deliverable: ranked backend changes with expected impact, compatibility notes, and regression evidence.
+
+## Current implementation checkpoint (2026-12-01)
+
+The keyed CodeAssess batch POST now adds `Server-Timing` spans without changing response JSON:
+
+- Admission, per-group Mongo row creation, Rabbit connection setup, first-time topology
+  declaration, queue assertion/depth check, publisher confirmation, and total enqueue.
+- `loadtest/run-batch.mjs` summarizes the returned batch POST spans as p50/p95 and retains each
+  raw response header in the result file. Per-group times are summed; batch groups are currently
+  enqueued serially, so those sums represent the sequential work performed for that request.
+
+The focused CodeAssess batch integration suite passed 18/18 in an isolated worktree. The code is
+being pushed to the testing `main` branch; the live test stack must finish deploying it before these
+new span breakdowns appear. Then run a modest mixed-language batch baseline and use the spans to
+decide whether Mongo row creation, Rabbit topology/depth RPCs, or publisher confirms merit
+optimization. Keep the queue-depth check and backpressure behavior until a matched isolated
+comparison shows a safe alternative.
+
+The deploy2/deploy4 test judges were read-only checked healthy on 2026-12-01. The prior 3-student
+smoke passed all 6 cases, but its Java completion tail was about 21s and its tiny sample is not a
+capacity result. A 12-hour exam-free window was confirmed for this work session; use only the
+testing stack and retain live resource sampling for the next sustained test.
+
+### 5. Frontend result experience
+
+- Measure time from submit click to accepted response and from completed result persistence to visible result; count network requests and rerenders during batch status updates.
+- Verify the UI handles pending, partial, completed, transient retrieval failures, and retry/backoff without duplicate submissions.
+- Reduce avoidable polling/render work only when the browser trace or network counters show it contributes materially.
+- Deliverable: a short frontend change proposal with measured request/interaction improvement and a manual verification checklist.
+
+### 6. Final matched comparison
+
+- Re-run the baseline and each viable candidate with the same load shape and telemetry. Include Python, C++, and Java traffic, and compare both isolated and mixed-language outcomes.
+- Summarize throughput, p50/p95, failure counts, queue behavior, CPU/memory, and cleanup. Keep raw outputs with the report.
+- Recommend rollout or rollback based on the evidence; deployment remains a separate operator action.
+
+## Work started: end-to-end trace and first change
+
+### Request path traced
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant N as Frontend nginx
+  participant A as Assessment API
+  participant M as MongoDB
+  participant Q as RabbitMQ
+  participant J as Go judge
+  participant R as Redis completion events
+  B->>N: POST /api/v1/submissions
+  N->>A: same-origin proxy
+  A->>A: auth, attempt/problem validation, quotas
+  A->>M: create Pending submission
+  A->>Q: durable publish + publisher confirm
+  A-->>B: 202 + submission id
+  Q->>J: deliver submission
+  J->>J: acquire sandbox; compile/run in fresh student process
+  J->>M: persist terminal result
+  J->>R: publish completion id
+  B->>N: GET /api/v1/submissions/:id?wait_ms=10000
+  N->>A: wait request; nginx read timeout is 90s
+  A->>R: watch result id; 5s Mongo fallback while pending
+  R-->>A: wake on result event
+  A->>M: read authorized result
+  A-->>B: same submission response shape
+```
+
+The external CodeAssess batch path decodes and coalesces each request, writes an ad-hoc submission row per group, confirms the RabbitMQ publish, and returns one token per test case. The exam portal currently uses this keyed batch path. The `/api/v1/submissions` browser route is a separate in-repo client path; keep its telemetry distinct from CodeAssess results. CodeAssess batch result retrieval already supports `wait_ms`.
+
+### Findings from existing measurements
+
+- The 2026-11-29 matched run delivered only about 917 fully verified students/min at 5,000 offered/min, with p50/p95 end-to-end result times of 64.9/124.7s.
+- Recomputed from raw judge `/stats`, mean publish-to-judge-delivery age was 54.9s on deploy2 and 55.3s on deploy4. The 2026-11-29 judge histogram could not resolve queue p50/p95 because its final bucket began above 5s; the bucket bounds now extend to 300s for the next run.
+- API batch POST `Server-Timing` enqueue was 2.72/4.77s p50/p95, including DB row creation and RabbitMQ assertion/publisher confirm. It does not yet split Mongo creation from broker publish/confirm.
+- The queue reached 2,349 ready messages while both shared hosts were CPU pressured. Available memory and tunnel request-error deltas did not point to RAM or tunnel caps. Raising queue capacity alone would extend waits, not add judge service capacity.
+- The exam workspace previously polled each active code submission every 2s using `setInterval`; slow responses could overlap. The workspace now uses one abortable event-backed long poll at a time, with safe GET retry/backoff. The authenticated submission GET accepts `wait_ms=0..10000`, preserves the response shape and ownership checks, wakes from the existing Redis event, falls back to a Mongo check every 5s, and cancels the watcher when the client disconnects.
+
+### Verification and remaining measurement
+
+- Submission API integration tests: 14 passed, including event wake-up and wait parameter validation.
+- Frontend production bundle completed successfully. The existing all-frontend Vitest run did not finish within the bounded attempt and was stopped; it emitted no test result. The build reports an existing 4.05 MB InterviewRoom chunk, which is unrelated to the submission status loop and should be evaluated in the frontend workstream.
+- No sustained testing-stack traffic has been started. A matched client/request-count comparison still needs a confirmed exam-free shared-host window; collect GET count, visible-result latency, API CPU/event-loop delay, queue age, and per-container resource samples then.
+- Queue work next: collect per-language queue-age percentiles with the expanded histogram and evaluate fairness/head-of-line effects before changing queue topology, prefetch, or worker counts. Add separate Mongo-create and RabbitMQ-confirm timing before tuning API enqueue.
+
+## Exit criteria
+
+- Every accepted submission is accounted for as completed or explicitly pending; no silent loss.
+- Gateway errors and transport failures are reported separately from judge verdicts.
+- Candidate improves a defined latency or throughput measure without unacceptable failure, fairness, or security regression.
+- Queue bounds, sandbox isolation, per-submission artifacts, cancellation, fallback, and cleanup remain intact.

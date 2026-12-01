@@ -35,6 +35,12 @@ Each run is saved to `loadtest/results/` (gitignored) and compared with the prev
 same profile: throughput and median latency show the change in %. The exit code is non-zero if
 any request failed, so `smoke` can gate a deploy.
 
+For the exam-shaped batch runner, the POST `Server-Timing` header is retained per student and
+summarized under `summary.postServerTimingMs` as p50/p95. These are application spans, not
+frontend-nginx, Cloudflare, or full client request time; compare them with `postMs` and the raw
+request metadata. Detailed CodeAssess enqueue spans require the corresponding API version to be
+deployed; older versions expose only the aggregate enqueue span.
+
 ## Reading the numbers
 
 - **/min** is correct results per minute sustained at that concurrency (closed loop: each worker
