@@ -15,7 +15,11 @@ FROM eclipse-temurin:21-jdk
 # The Kotlin compiler is pure JVM bytecode distributed as a zip (bin scripts +
 # jars), so it's architecture-independent — no need for an arch-specific image.
 ARG KOTLIN_VERSION=2.0.21
-RUN apt-get update \
+RUN find /etc/apt -type f \( -name '*.sources' -o -name '*.list' \) \
+    -exec sed -i \
+        -e 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+        -e 's|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' {} + \
+    && apt-get -o Acquire::Retries=5 update \
     && apt-get install -y --no-install-recommends wget unzip \
     && wget -q -O /tmp/kotlin-compiler.zip "https://github.com/JetBrains/kotlin/releases/download/v${KOTLIN_VERSION}/kotlin-compiler-${KOTLIN_VERSION}.zip" \
     && unzip -q /tmp/kotlin-compiler.zip -d /opt \
