@@ -49,13 +49,15 @@ The keyed CodeAssess batch POST now adds `Server-Timing` spans without changing 
 
 - Admission, per-group Mongo row creation, Rabbit connection setup, first-time topology
   declaration, queue assertion/depth check, publisher confirmation, and total enqueue.
-- `loadtest/run-batch.mjs` summarizes the returned batch POST spans as p50/p95 and retains each
-  raw response header in the result file. Per-group times are summed; batch groups are currently
-  enqueued serially, so those sums represent the sequential work performed for that request.
+- The batch result GET already reports query, event-wait, and response-shaping spans. The load
+  runner now summarizes POST and GET application spans as p50/p95 and retains raw headers,
+  including response headers from failed HTTP requests. These spans exclude proxy and client time.
+  Per-group POST times are summed; batch groups are currently enqueued serially, so those sums
+  represent the sequential work performed for that request.
 
 The focused CodeAssess batch integration suite passed 18/18 in an isolated worktree. The code is
-being pushed to the testing `main` branch; the live test stack must finish deploying it before these
-new span breakdowns appear. Then run a modest mixed-language batch baseline and use the spans to
+on testing `main`; wait for the test stack to update before running the mixed-language batch
+baseline and using the spans to
 decide whether Mongo row creation, Rabbit topology/depth RPCs, or publisher confirms merit
 optimization. Keep the queue-depth check and backpressure behavior until a matched isolated
 comparison shows a safe alternative.
