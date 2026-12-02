@@ -46,5 +46,8 @@
     "socket.io-client": "^4.8.3",
     "supertest": "^7.2.2",
     "vitest": "^4.1.8"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
   }
 }
