@@ -59,6 +59,7 @@ describe("Batch endpoint: same-source coalescing", () => {
     expect(res.headers["server-timing"]).toContain("submissionCreateMs;dur=");
     expect(res.headers["server-timing"]).toContain("publisherConfirmMs;dur=3.0");
     expect(res.headers["server-timing"]).toContain("queueAssertMs;dur=1.0");
+    expect(res.headers["server-timing"]).toContain("publisherConfirmMs;dur=");
     expect(res.headers["server-timing"]).toContain("enqueue;dur=");
 
     expect(publishSubmissionMessage).toHaveBeenCalledTimes(1);

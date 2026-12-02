@@ -45,6 +45,14 @@ server {
     location /api/ {
         proxy_pass http://$api_upstream;
         proxy_http_version 1.1;
+        # Client-visible timings let the load runner split edge/proxy time from API
+        # Server-Timing spans. These contain durations and byte counts only.
+        add_header X-Assessment-Proxy-Request-Time "$request_time" always;
+        add_header X-Assessment-Upstream-Response-Time "$upstream_response_time" always;
+        add_header X-Assessment-Upstream-Connect-Time "$upstream_connect_time" always;
+        add_header X-Assessment-Upstream-Header-Time "$upstream_header_time" always;
+        add_header X-Assessment-Request-Length "$request_length" always;
+        add_header X-Assessment-Bytes-Sent "$bytes_sent" always;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         # Append to the chain rather than overwrite it, so the real client address survives

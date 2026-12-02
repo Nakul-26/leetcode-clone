@@ -19,6 +19,13 @@ export async function findByUserId(userId, options = {}) {
     .sort({ createdAt: -1 });
 }
 
+export async function findByUserIdForAnalytics(userId) {
+  return Submission.find({ userId }, null, { limit: 1000 })
+    .select("_id problemId status")
+    .populate("problemId", "tags difficulty")
+    .sort({ createdAt: -1 });
+}
+
 export async function updateById(id, data) {
   return Submission.findByIdAndUpdate(id, data, { new: true });
 }

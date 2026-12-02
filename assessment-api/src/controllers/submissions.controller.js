@@ -1,8 +1,17 @@
 import * as submissionsService from "../services/submissions.service.js";
 
+function setSubmissionTiming(res, timings) {
+  const header = Object.entries(timings)
+    .filter(([, duration]) => Number.isFinite(duration) && duration >= 0)
+    .map(([name, duration]) => `${name};dur=${duration.toFixed(1)}`)
+    .join(", ");
+  if (header) res.setHeader("Server-Timing", header);
+}
+
 export async function submitSolution(req, res, next) {
   const { problemId, code, language, selectedOptions, answerText, assessmentId, attemptId } = req.body;
   const userId = req.user && req.user._id;
+  let submissionTiming = {};
 
   try {
     if (!userId) {
@@ -26,13 +35,16 @@ export async function submitSolution(req, res, next) {
       apiClientId: req.apiClient ? req.apiClient._id : undefined,
       // Set by the students' own submit route only. /integration shares this controller,
       // and its callers (like Arventiq) may score partial passes, so they get every test.
-      stopOnFirstFailure: req.stopOnFirstFailure === true && !req.apiClient
+      stopOnFirstFailure: req.stopOnFirstFailure === true && !req.apiClient,
+      onTiming: (timing) => { submissionTiming = timing; }
     });
     if (result.notFound) {
       return res.status(404).json({ msg: "Problem not found" });
     }
+    setSubmissionTiming(res, submissionTiming);
     res.status(202).json(result.submission);
   } catch (err) {
+    setSubmissionTiming(res, submissionTiming);
     if (err.status && err.body) {
       return res.status(err.status).json(err.body);
     }
@@ -47,7 +59,25 @@ export async function getSubmissionById(req, res, next) {
   const collegeId = req.user && req.user.collegeId;
 
   try {
-    const result = await submissionsService.getSubmissionById(_id, { userId, role, collegeId });
+    const requestedWait = req.query.wait_ms;
+    const waitMs = requestedWait === undefined ? 0 : Number(requestedWait);
+    if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > 10_000) {
+      return res.status(422).json({ msg: "wait_ms must be an integer between 0 and 10000" });
+    }
+    const abortController = new AbortController();
+    const onClose = () => { if (!res.writableFinished) abortController.abort(); };
+    if (waitMs > 0) res.once("close", onClose);
+    let result;
+    try {
+      result = await submissionsService.getSubmissionById(
+        _id,
+        { userId, role, collegeId },
+        { waitMs, signal: abortController.signal }
+      );
+    } finally {
+      res.removeListener("close", onClose);
+    }
+    if (res.destroyed) return;
     if (result.notFound) {
       return res.status(404).json({ msg: "Submission not found" });
     }

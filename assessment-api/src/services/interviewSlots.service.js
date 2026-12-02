@@ -43,6 +43,21 @@ function candidateEmail(candidate) {
   return candidate.studentId?.email;
 }
 
+function validateMeetingLink(value) {
+  if (value == null || value === "") return undefined;
+  if (typeof value !== "string") throw new HttpError(400, "meetingLink must be an http(s) URL");
+  let parsed;
+  try {
+    parsed = new URL(value.trim());
+  } catch {
+    throw new HttpError(400, "meetingLink must be an http(s) URL");
+  }
+  if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password) {
+    throw new HttpError(400, "meetingLink must be an http(s) URL");
+  }
+  return parsed.toString();
+}
+
 export async function scheduleSlot(driveCandidateId, payload, user) {
   const { candidate, drive } = await loadCandidateAndDriveForStaff(driveCandidateId, user);
 
@@ -74,7 +89,7 @@ export async function scheduleSlot(driveCandidateId, payload, user) {
     externalInterviewerEmail: interviewer ? undefined : (payload.externalInterviewerEmail || undefined),
     scheduledAt: new Date(payload.scheduledAt),
     durationMinutes: payload.durationMinutes || 30,
-    meetingLink: payload.meetingLink || undefined,
+    meetingLink: validateMeetingLink(payload.meetingLink),
     notes: payload.notes || undefined,
     createdBy: user._id
   };
@@ -131,7 +146,7 @@ export async function rescheduleSlot(id, payload, user) {
     update.scheduledAt = new Date(payload.scheduledAt);
   }
   if (payload.durationMinutes) update.durationMinutes = payload.durationMinutes;
-  if (payload.meetingLink !== undefined) update.meetingLink = payload.meetingLink;
+  if (payload.meetingLink !== undefined) update.meetingLink = validateMeetingLink(payload.meetingLink);
   if (payload.notes !== undefined) update.notes = payload.notes;
 
   const slot = await slotsRepo.updateById(id, update, collegeScopeFor(user));

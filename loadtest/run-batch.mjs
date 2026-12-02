@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseNginxByteCount, parseNginxDurationMs } from "./proxy-timing.mjs";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const RESULTS = process.env.LOADTEST_RESULTS_DIR || path.join(DIR, "results");
@@ -92,7 +93,6 @@ const HEADERS = { "Content-Type": "application/json", "x-rapidapi-key": KEY };
 const b64 = (value) => Buffer.from(value).toString("base64");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const pct = (values, q) => values.length ? values[Math.min(values.length - 1, Math.floor(q * values.length))] : null;
-
 async function fetchJson(url, init, deadline) {
   const remainingMs = Math.max(1, deadline - Date.now());
   const requestStartedAt = Date.now();
@@ -112,7 +112,15 @@ async function fetchJson(url, init, deadline) {
     cfRay: response.headers.get("cf-ray"),
     via: response.headers.get("via"),
     requestId: response.headers.get("x-request-id"),
-    serverTiming: response.headers.get("server-timing")
+    serverTiming: response.headers.get("server-timing"),
+    proxyTiming: {
+      requestMs: parseNginxDurationMs(response.headers.get("x-assessment-proxy-request-time")),
+      upstreamResponseMs: parseNginxDurationMs(response.headers.get("x-assessment-upstream-response-time")),
+      upstreamConnectMs: parseNginxDurationMs(response.headers.get("x-assessment-upstream-connect-time")),
+      upstreamHeaderMs: parseNginxDurationMs(response.headers.get("x-assessment-upstream-header-time")),
+      requestLengthBytes: parseNginxByteCount(response.headers.get("x-assessment-request-length")),
+      bytesSent: parseNginxByteCount(response.headers.get("x-assessment-bytes-sent"))
+    }
   };
   const text = await response.text();
   if (!response.ok) {
@@ -163,6 +171,7 @@ async function runStudent(index, scheduledAt, sem) {
   let pollRequests = 0;
   const pollRequestMs = [];
   const pollServerTiming = [];
+  const pollMeta = [];
   let stage = "post";
   let tokens = [];
   let postMeta = null;
@@ -194,6 +203,7 @@ async function runStudent(index, scheduledAt, sem) {
       const pollResult = await fetchJson(`${BASE}/submissions/batch?tokens=${tokens.join(",")}${waitQuery}`, {
         method: "GET", headers: HEADERS
       }, deadline);
+      pollMeta.push(pollResult.meta);
       pollRequestMs.push(pollResult.meta.requestMs);
       pollServerTiming.push(pollResult.meta.serverTiming);
       const polled = pollResult.body;
@@ -217,7 +227,7 @@ async function runStudent(index, scheduledAt, sem) {
       index, lang, scheduledAt, startedAt: actualStart, finishedAt,
       startDelayMs: actualStart - scheduledAt, postMs, completionMs: finishedAt - actualStart,
       endToEndMs: finishedAt - scheduledAt, cases: config.cases,
-      postMeta, pollRequestMs, pollServerTiming, ok: bad.length === 0, failureKind: bad.length ? "verdict" : undefined,
+      postMeta, pollMeta, pollRequestMs, pollServerTiming, ok: bad.length === 0, failureKind: bad.length ? "verdict" : undefined,
       failedCases: bad.length, unverifiedCases: 0, pollRequests,
       ...(bad.length ? { errors: bad.slice(0, 3) } : {})
     };
@@ -239,7 +249,7 @@ async function runStudent(index, scheduledAt, sem) {
       startDelayMs: actualStart - scheduledAt, postMs, completionMs: finishedAt - actualStart,
       endToEndMs: finishedAt - scheduledAt, cases: config.cases,
       ok: false, failureKind, stage, failedCases: 0, unverifiedCases: config.cases, pollRequests,
-      postMeta, pollRequestMs, pollServerTiming, failedRequest: error.requestMeta,
+      postMeta, pollMeta, pollRequestMs, pollServerTiming, failedRequest: error.requestMeta,
       ...(tokens.length ? { tokens } : {}),
       errors: [{ error: String(error.message || error).slice(0, 400) }]
     };
@@ -286,6 +296,40 @@ function summarizeServerTiming(headers) {
 }
 const postServerTimingMs = summarizeServerTiming(results.map((result) => result.postMeta?.serverTiming));
 const pollServerTimingMs = summarizeServerTiming(results.flatMap((result) => result.pollServerTiming || []));
+const proxyTimingSamples = { post: [], poll: [] };
+const httpStatusCounts = {};
+const countStatus = (meta) => {
+  if (!meta?.status) return;
+  const status = String(meta.status);
+  httpStatusCounts[status] = (httpStatusCounts[status] || 0) + 1;
+};
+for (const result of results) {
+  if (result.postMeta) {
+    proxyTimingSamples.post.push(result.postMeta.proxyTiming);
+    countStatus(result.postMeta);
+  }
+  for (const meta of result.pollMeta || []) {
+    proxyTimingSamples.poll.push(meta.proxyTiming);
+    countStatus(meta);
+  }
+  if (result.failedRequest?.status) {
+    proxyTimingSamples[result.failedRequest.method === "POST" ? "post" : "poll"]
+      .push(result.failedRequest.proxyTiming);
+    countStatus(result.failedRequest);
+  }
+}
+const proxyTimingMs = Object.fromEntries(Object.entries(proxyTimingSamples).map(([phase, samples]) => {
+  const fields = ["requestMs", "upstreamResponseMs", "upstreamConnectMs", "upstreamHeaderMs"];
+  const timings = Object.fromEntries(fields.map((field) => {
+    const values = samples.map((sample) => sample?.[field]).filter(Number.isFinite).sort((a, b) => a - b);
+    return [field, { samples: values.length, p50: pct(values, 0.5), p95: pct(values, 0.95) }];
+  }));
+  for (const field of ["requestLengthBytes", "bytesSent"]) {
+    const values = samples.map((sample) => sample?.[field]).filter(Number.isFinite).sort((a, b) => a - b);
+    timings[field] = { samples: values.length, p50: pct(values, 0.5), p95: pct(values, 0.95) };
+  }
+  return [phase, timings];
+}));
 const summary = {
   students: config.students,
   successfulStudents: success.length,
@@ -313,6 +357,8 @@ const summary = {
   postServerTimingMs,
   // GET spans expose query/event-wait/response-shaping separately from proxy/client latency.
   pollServerTimingMs,
+  httpStatusCounts,
+  proxyTimingMs,
   languages: config.langs.map((lang) => {
     const subset = results.filter((result) => result.lang === lang);
     return { lang, students: subset.length, passed: subset.filter((result) => result.ok).length, failed: subset.filter((result) => !result.ok).length };

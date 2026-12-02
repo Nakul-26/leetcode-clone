@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import app from '../app.js';
 import College from '../../models/College.mjs';
@@ -103,6 +103,24 @@ describe('Interview Slots API', () => {
     expect(res.body.accessToken).toBeUndefined();
   });
 
+  it('rejects unsafe meeting link schemes when scheduling and rescheduling', async () => {
+    const unsafeCreate = await request(app)
+      .post(`/api/interview-slots/candidate/${candidateId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ interviewerId: facultyId, scheduledAt: futureDate(), meetingLink: 'javascript:alert(1)' });
+    expect(unsafeCreate.status).toBe(400);
+
+    const created = await request(app)
+      .post(`/api/interview-slots/candidate/${candidateId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ interviewerId: facultyId, scheduledAt: futureDate() });
+    const unsafeUpdate = await request(app)
+      .put(`/api/interview-slots/${created.body.slot._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ meetingLink: 'data:text/html,<script>alert(1)</script>' });
+    expect(unsafeUpdate.status).toBe(400);
+  });
+
   it('staff can schedule a slot with an external interviewer and gets a one-time access token', async () => {
     const res = await request(app)
       .post(`/api/interview-slots/candidate/${candidateId}`)
@@ -196,6 +214,7 @@ describe('Interview Slots API', () => {
       });
     const token = created.body.accessToken;
 
+    const requestLogs = vi.spyOn(console, 'log').mockImplementation(() => {});
     const ok = await request(app).get(`/api/interview-slots/external/${token}`);
     expect(ok.status).toBe(200);
     expect(ok.body.companyName).toBe('Acme Corp');
@@ -204,6 +223,8 @@ describe('Interview Slots API', () => {
 
     const bad = await request(app).get(`/api/interview-slots/external/not-a-real-token`);
     expect(bad.status).toBe(404);
+    expect(requestLogs.mock.calls.flat().join(' ')).not.toContain(token);
+    requestLogs.mockRestore();
   });
 
   it('a student can see their own scheduled interviews', async () => {

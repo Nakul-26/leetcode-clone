@@ -36,6 +36,11 @@ Improve end-to-end submission throughput and result latency across the queue, AP
 - Compare long polling with the current polling cadence using equal submission traffic; track request count and result visibility latency.
 - Deliverable: bottleneck attribution and a small isolated candidate change only if gateway overhead or connection handling is measured as material.
 
+The frontend nginx `/api/` location now emits proxy request, upstream response/connect/header
+timing, request length, and response byte-count headers. The batch load runner retains and
+summarizes these for POST and poll requests, and counts HTTP statuses. These measurements require
+redeploying the testing API and frontend; no timeout or connection behavior was changed.
+
 ### 4. Assessment API backend
 
 - Profile Mongo query count/latency, Redis operations, event-loop delay, serialization, and per-request CPU on submission, batch retrieval, and result write paths.
@@ -66,6 +71,20 @@ The deploy2/deploy4 test judges were read-only checked healthy on 2026-12-01. Th
 smoke passed all 6 cases, but its Java completion tail was about 21s and its tiny sample is not a
 capacity result. A 12-hour exam-free window was confirmed for this work session; use only the
 testing stack and retain live resource sampling for the next sustained test.
+
+The admin dashboard now receives optional private RabbitMQ management telemetry for ready and
+unacknowledged messages, queue type, consumer count, and consumer capacity. The read is restricted
+to private broker hosts, has a 1.2-second timeout, and does not return credentials. Existing AMQP
+depth checks remain the fallback; publishing, admission, queue limits, and retry behavior are
+unchanged. Focused tests passed for management metrics and bounded admission/backpressure (12/12),
+dashboard rendering (2/2), and nginx timing parsing (3/3). API JavaScript syntax checks passed and
+the frontend production build completed. The build still reports the existing 4.05 MB InterviewRoom
+bundle. No deployment or live-stack load was done in this implementation pass.
+
+Next, redeploy the testing API and frontend to activate these metrics. Verify queue metrics in the
+admin dashboard, then run matched mixed-language traffic with bounded runtime, resource caps, and
+live samplers. Do not tune queue topology, prefetch, or worker counts until measurements identify
+broker or consumer saturation.
 
 ### 5. Frontend result experience
 

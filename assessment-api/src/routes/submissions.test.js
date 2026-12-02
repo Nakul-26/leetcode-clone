@@ -4,7 +4,9 @@ import app from '../app.js';
 import Problem from '../../models/Problem.mjs';
 import Assessment from '../../models/Assessment.mjs';
 import AssessmentAttempt from '../../models/AssessmentAttempt.mjs';
+import Submission from '../../models/Submission.mjs';
 import * as authService from '../services/auth.service.js';
+import { notifySubmissionDone, submissionEventsState } from '../services/submissionEvents.service.js';
 
 describe('Submissions API', () => {
   let studentToken;
@@ -87,6 +89,9 @@ describe('Submissions API', () => {
     expect(res.status).toBe(202);
     expect(res.body._id).toBeDefined();
     expect(res.body.status).toBe('Pending');
+    expect(res.headers['server-timing']).toContain('assessment_validation;dur=');
+    expect(res.headers['server-timing']).toContain('submission_create;dur=');
+    expect(res.headers['server-timing']).toContain('rabbit_publish_confirm;dur=');
   });
 
   it('GET /api/submissions/:id should return submission status', async () => {
@@ -108,6 +113,70 @@ describe('Submissions API', () => {
     expect(res.status).toBe(200);
     expect(res.body._id).toBe(submissionId);
     expect(res.body.status).toBeDefined();
+  });
+
+  it('long-polls an owned submission and returns when the judge completion event arrives', async () => {
+    const submitted = await request(app)
+      .post('/api/submissions')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        problemId: problemId.toString(),
+        language: 'javascript',
+        code: 'function twoSum(nums, target) { return [0, 1]; }'
+      });
+    const submissionId = submitted.body._id;
+    const startedAt = Date.now();
+    const waitingCount = submissionEventsState().waiting;
+    const waiting = request(app)
+      .get(`/api/submissions/${submissionId}?wait_ms=10000`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .then(response => response);
+
+    for (let i = 0; i < 50 && submissionEventsState().waiting === waitingCount; i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    expect(submissionEventsState().waiting).toBeGreaterThan(waitingCount);
+    await Submission.updateOne({ _id: submissionId }, { $set: { status: 'Success' } });
+    notifySubmissionDone(submissionId);
+
+    const result = await waiting;
+    expect(result.status).toBe(200);
+    expect(result.body.status).toBe('Success');
+    expect(Date.now() - startedAt).toBeLessThan(2000);
+  });
+
+  it('rejects invalid long-poll wait durations', async () => {
+    const response = await request(app)
+      .get('/api/submissions/not-an-id?wait_ms=10001')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(response.status).toBe(422);
+  });
+
+  it('cancels the completion watcher when the client disconnects', async () => {
+    const submitted = await request(app)
+      .post('/api/submissions')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        problemId: problemId.toString(),
+        language: 'javascript',
+        code: 'function twoSum(nums, target) { return [0, 1]; }'
+      });
+    const waitingCount = submissionEventsState().waiting;
+    const waitingRequest = request(app)
+      .get(`/api/submissions/${submitted.body._id}?wait_ms=10000`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    const ignoredResponse = waitingRequest.then(() => {}, () => {});
+
+    for (let i = 0; i < 50 && submissionEventsState().waiting === waitingCount; i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    expect(submissionEventsState().waiting).toBeGreaterThan(waitingCount);
+    waitingRequest.abort();
+    await ignoredResponse;
+    for (let i = 0; i < 50 && submissionEventsState().waiting !== waitingCount; i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    expect(submissionEventsState().waiting).toBe(waitingCount);
   });
 
   it('accepts a submission for an active assessment attempt', async () => {

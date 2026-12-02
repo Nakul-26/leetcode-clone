@@ -22,6 +22,12 @@ function formatTimestamp(ts) {
   }
 }
 
+function formatQueueCapacity(value) {
+  if (!Number.isFinite(value)) return '—';
+  const percent = value <= 1 ? value * 100 : value;
+  return `${Math.round(percent)}%`;
+}
+
 const SystemDashboardPage = ({ user }) => {
   const [stats, setStats] = useState(null);
   const [logs, setLogs] = useState([]);
@@ -170,6 +176,15 @@ const SystemDashboardPage = ({ user }) => {
         return 'var(--warning)';
     }
   };
+
+  const queueRows = [
+    ['bulk', 'Bulk'],
+    ['interactive', 'Interactive'],
+    ['bulkRetry', 'Bulk retry'],
+    ['interactiveRetry', 'Interactive retry'],
+    ['deadLetters', 'Dead letters']
+  ];
+  const queueHealth = stats?.queueHealth;
 
   return (
     <div className="container fade-in">
@@ -505,10 +520,48 @@ const SystemDashboardPage = ({ user }) => {
                 <h3 className="mb-6 flex-center gap-2" style={{ justifyContent: 'flex-start' }}>
                   <Server size={20} color="var(--primary)" /> Queue Monitoring
                 </h3>
-                <div style={{ textAlign: 'center', padding: '24px 0', background: 'var(--bg)', borderRadius: 'var(--radius-md)' }}>
-                  <div style={{ fontSize: '3.5rem', fontWeight: '800', color: (stats?.queueLength || 0) > 50 ? 'var(--error)' : 'var(--primary)', lineHeight: 1 }}>{stats?.queueLength || 0}</div>
-                  <p style={{ color: 'var(--text-muted)', marginTop: '8px', fontWeight: '600', textTransform: 'uppercase', fontSize: '0.75rem' }}>Pending Submissions</p>
+                {queueHealth?.available && (
+                  <div style={{ marginBottom: '12px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                    Sampled {formatTimestamp(queueHealth.sampledAt)} · ready-message limit {Number(queueHealth.readyLimit).toLocaleString()}
+                  </div>
+                )}
+                {!queueHealth?.available && (
+                  <p className="text-muted" style={{ marginBottom: '12px', fontSize: '0.8rem' }}>
+                    Broker detail metrics are unavailable; showing the existing AMQP depth checks where available.
+                  </p>
+                )}
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="table" style={{ minWidth: '620px' }}>
+                    <thead>
+                      <tr>
+                        <th>Queue</th><th>Type</th><th>Ready</th><th>Unacked</th><th>Consumers</th><th>Capacity</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {queueRows.map(([key, label]) => {
+                        const queue = queueHealth?.queues?.[key];
+                        const fallbackReady = key === 'bulk'
+                          ? stats?.queueLength
+                          : key === 'deadLetters' ? stats?.dlqLength : null;
+                        const ready = queueHealth?.available ? queue?.ready : fallbackReady;
+                        return (
+                          <tr key={key}>
+                            <td>{label}</td>
+                            <td>{queue?.type || '—'}</td>
+                            <td>{Number.isFinite(ready) ? ready.toLocaleString() : '—'}</td>
+                            <td>{Number.isFinite(queue?.unacknowledged) ? queue.unacknowledged.toLocaleString() : '—'}</td>
+                            <td>{Number.isFinite(queue?.consumers) ? queue.consumers.toLocaleString() : '—'}</td>
+                            <td>{formatQueueCapacity(queue?.consumerCapacity)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
+                <p className="text-muted" style={{ margin: '10px 0 0', fontSize: '0.75rem' }}>
+                  Ready messages count toward the queue limit. Unacknowledged messages are already held by consumers.
+                  Consumer capacity is a broker-side hint, not a judge throughput guarantee.
+                </p>
               </div>
               <div className="problem-card">
                 <h3 className="mb-6 flex-center gap-2" style={{ justifyContent: 'flex-start' }}>

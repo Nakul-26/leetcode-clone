@@ -43,6 +43,7 @@ type guard struct {
 	labelKey    string
 	labelValue  string
 	maxMemoryMb int64
+	maxPids     int64
 
 	mu         sync.Mutex
 	containers map[string]bool   // container reference -> is a judge sandbox
@@ -62,6 +63,7 @@ func newGuard(base *url.URL, transport http.RoundTripper) *guard {
 		labelKey:    "managed-by",
 		labelValue:  "judge-service",
 		maxMemoryMb: 4096,
+		maxPids:     4096,
 		containers:  map[string]bool{},
 		execs:       map[string]string{},
 	}
@@ -285,8 +287,8 @@ func (g *guard) checkHostConfig(hc map[string]any) error {
 	if mem := number(hc["Memory"]); mem <= 0 || mem > g.maxMemoryMb<<20 {
 		return fmt.Errorf("HostConfig.Memory must be set and at most %d MB", g.maxMemoryMb)
 	}
-	if pids := number(hc["PidsLimit"]); pids <= 0 {
-		return errors.New("HostConfig.PidsLimit must be set")
+	if pids := number(hc["PidsLimit"]); pids <= 0 || pids > g.maxPids {
+		return fmt.Errorf("HostConfig.PidsLimit must be set and at most %d", g.maxPids)
 	}
 	switch rt, _ := hc["Runtime"].(string); rt {
 	case "", "runc", "runsc":
@@ -373,14 +375,19 @@ func (g *guard) inspectSandbox(ctx context.Context, ref string) (bool, error) {
 			Labels map[string]string
 		}
 		HostConfig struct {
-			Privileged  bool
-			NetworkMode string
-			PidMode     string
-			IpcMode     string
-			UTSMode     string
-			UsernsMode  string
-			CapAdd      []string
-			Binds       []string
+			Privileged     bool
+			NetworkMode    string
+			PidMode        string
+			IpcMode        string
+			UTSMode        string
+			UsernsMode     string
+			Memory         int64
+			PidsLimit      int64
+			ReadonlyRootfs bool
+			SecurityOpt    []string
+			CapDrop        []string
+			CapAdd         []string
+			Binds          []string
 		}
 		Mounts []json.RawMessage
 	}
@@ -398,8 +405,25 @@ func (g *guard) inspectSandbox(ctx context.Context, ref string) (bool, error) {
 	sandbox := c.Config.Labels[g.labelKey] == g.labelValue &&
 		g.imageRE.MatchString(c.Config.Image) &&
 		!h.Privileged && h.NetworkMode == "none" && len(h.Binds) == 0 && len(c.Mounts) == 0 &&
+		h.Memory > 0 && h.Memory <= g.maxMemoryMb<<20 &&
+		h.PidsLimit > 0 && h.PidsLimit <= g.maxPids && h.ReadonlyRootfs &&
 		!strings.Contains(h.PidMode+h.IpcMode+h.UTSMode+h.UsernsMode, "host") &&
 		!strings.Contains(h.PidMode+h.IpcMode, "container:")
+	if !containsFold(h.CapDrop, "ALL") {
+		sandbox = false
+	}
+	noNewPrivileges := false
+	for _, opt := range h.SecurityOpt {
+		switch strings.ReplaceAll(opt, "=", ":") {
+		case "no-new-privileges", "no-new-privileges:true":
+			noNewPrivileges = true
+		default:
+			sandbox = false
+		}
+	}
+	if !noNewPrivileges {
+		sandbox = false
+	}
 	for _, cp := range h.CapAdd {
 		if strings.TrimPrefix(strings.ToUpper(cp), "CAP_") != "KILL" {
 			sandbox = false

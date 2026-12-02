@@ -36,3 +36,15 @@ func TestStageHistogramConcurrentAndSnapshotIsolation(t *testing.T) {
 		t.Fatal("negative sample accepted")
 	}
 }
+
+func TestQueueAgeHistogramResolvesLongWaits(t *testing.T) {
+	stages.Lock()
+	delete(stages.values, "queue-age-test")
+	stages.Unlock()
+	ctx := WithLanguage(context.Background(), "queue-age-test")
+	RecordStage(ctx, "queue_age_at_delivery", 90*time.Second)
+	v := SnapshotStages()["queue-age-test"]["queue_age_at_delivery"]
+	if v.Buckets[12] != 1 || v.Buckets[14] != 0 {
+		t.Fatalf("90s queue age was not assigned to the >60s <=120s bucket: %+v", v.Buckets)
+	}
+}

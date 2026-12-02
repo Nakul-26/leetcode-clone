@@ -249,22 +249,20 @@ export async function waitForBatchCompletion(tokens, apiClientId, waitMs, signal
       if (remainingMs <= 0) break;
 
       const waitStartedAt = Date.now();
-      let removeAbortListener;
-      const eventWait = Promise.race(watches.map((watch) => watch.wait(remainingMs)));
-      if (signal) {
-        await Promise.race([
-          eventWait,
-          new Promise((resolve) => {
-            const onAbort = () => resolve();
-            signal.addEventListener("abort", onAbort, { once: true });
-            removeAbortListener = () => signal.removeEventListener("abort", onAbort);
-            if (signal.aborted) resolve();
-          })
-        ]);
-      } else {
-        await eventWait;
+      const round = new AbortController();
+      const abortRound = () => round.abort();
+      signal?.addEventListener("abort", abortRound, { once: true });
+      // An abort immediately before listener registration will not emit again.
+      if (signal?.aborted) round.abort();
+      try {
+        await Promise.race(watches.map((watch) => watch.wait(remainingMs, round.signal)));
+      } finally {
+        // Promise.race leaves the losing waits alive unless they are explicitly cancelled.
+        // Abort this round so every watcher clears its timer and event listener before the
+        // next database snapshot starts another set of waits.
+        round.abort();
+        signal?.removeEventListener("abort", abortRound);
       }
-      removeAbortListener?.();
       waitedMs += Date.now() - waitStartedAt;
       if (signal?.aborted) break;
       docs = await read();

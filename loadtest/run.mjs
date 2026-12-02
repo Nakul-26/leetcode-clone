@@ -6,6 +6,7 @@
 //   npm run loadtest -- full             python, cpp, java at 1/10/20/40 concurrent, 45 s each (~13 min)
 //   npm run loadtest -- full --langs=python,go --levels=5,50 --seconds=30
 //   npm run loadtest -- full --langs=cpp --same-code   every request sends identical code
+//   npm run loadtest -- mixed --levels=40,80 --raw      concurrent Python, C++ and Java
 //
 // Each request's program ends with a unique comment, so a judge with a compile cache
 // (JUDGE_COMPILE_CACHE_MB) still compiles every one: the numbers stay a measure of real
@@ -23,7 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const RESULTS = path.join(DIR, "results");
+const RESULTS = process.env.LOADTEST_RESULTS_DIR || path.join(DIR, "results");
 
 function loadEnvFile(file) {
   if (!fs.existsSync(file)) return;
@@ -53,7 +54,8 @@ const PROGRAMS = {
 const PROFILES = {
   smoke: { langs: Object.keys(PROGRAMS), levels: [1], seconds: 0 },
   quick: { langs: ["python", "cpp"], levels: [1, 10], seconds: 20 },
-  full: { langs: ["python", "cpp", "java"], levels: [1, 10, 20, 40], seconds: 45 }
+  full: { langs: ["python", "cpp", "java"], levels: [1, 10, 20, 40], seconds: 45 },
+  mixed: { langs: ["python", "cpp", "java"], levels: [40, 80], seconds: 45 }
 };
 
 const args = process.argv.slice(2);
@@ -65,15 +67,24 @@ if (!base) {
 }
 const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
 const SAME_CODE = args.includes("--same-code");
+const RAW = args.includes("--raw");
 const config = {
   profile: profileName,
   langs: flag("langs")?.split(",") || base.langs,
   levels: flag("levels")?.split(",").map(Number) || base.levels,
-  seconds: Number(flag("seconds") ?? base.seconds)
+  seconds: Number(flag("seconds") ?? base.seconds),
+  sameCode: SAME_CODE,
+  ...(flag("label") ? { label: flag("label") } : {})
 };
 const unknown = config.langs.filter((l) => !PROGRAMS[l]);
 if (unknown.length) {
   console.error(`Unknown language(s): ${unknown.join(", ")}. Known: ${Object.keys(PROGRAMS).join(", ")}`);
+  process.exit(2);
+}
+if (profileName === "mixed" &&
+    (config.langs.length < 2 || new Set(config.langs).size !== config.langs.length ||
+     config.levels.some((level) => !Number.isInteger(level) || level < config.langs.length))) {
+  console.error("Mixed traffic requires at least two distinct languages and one worker per language.");
   process.exit(2);
 }
 
@@ -103,10 +114,12 @@ async function runOnce(lang) {
   const program = PROGRAMS[lang];
   const n = Math.floor(Math.random() * 1e6);
   const t0 = Date.now();
+  const signal = AbortSignal.timeout(60_000);
   try {
     let res = await fetch(`${BASE}/submissions?base64_encoded=true&wait=true`, {
       method: "POST",
       headers: HEADERS,
+      signal,
       body: JSON.stringify({ language_id: program.id, source_code: b64(uniqueSource(lang, program.src)), stdin: b64(`${n}\n`) })
     });
     if (res.status === 401) throw Object.assign(new Error("401 Unauthorized: the key is wrong, revoked or lacks the codeassess scope"), { fatal: true });
@@ -114,7 +127,7 @@ async function runOnce(lang) {
     let body = await res.json();
     while (body?.status?.id === 1 || body?.status?.id === 2) {
       await sleep(500);
-      res = await fetch(`${BASE}/submissions/${body.token}?base64_encoded=true`, { headers: HEADERS });
+      res = await fetch(`${BASE}/submissions/${body.token}?base64_encoded=true`, { headers: HEADERS, signal });
       body = await res.json();
     }
     const decode = (v) => (v ? Buffer.from(v, "base64").toString() : "");
@@ -130,15 +143,7 @@ async function runOnce(lang) {
 
 const pct = (sorted, q) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : null);
 
-async function step(lang, concurrency, seconds) {
-  const results = [];
-  const start = Date.now();
-  const end = start + seconds * 1000;
-  await Promise.all(Array.from({ length: concurrency }, async () => {
-    do results.push(await runOnce(lang));
-    while (Date.now() < end);
-  }));
-  const wall = (Date.now() - start) / 1000;
+function summarize(lang, concurrency, wall, results) {
   const ms = results.filter((r) => r.ok).map((r) => r.ms).sort((a, b) => a - b);
   const errors = {};
   for (const r of results.filter((x) => !x.ok)) errors[r.why] = (errors[r.why] || 0) + 1;
@@ -148,14 +153,38 @@ async function step(lang, concurrency, seconds) {
   };
 }
 
-// The latest earlier run of this profile against the same server (a local run is never
-// compared with the testing stack).
-function previousRun(profile, base) {
+async function step(langs, concurrency, seconds) {
+  const workerLangs = Array.from({ length: concurrency }, (_, i) => langs[i % langs.length]);
+  const results = Object.fromEntries(langs.map((lang) => [lang, []]));
+  const start = Date.now();
+  const end = start + seconds * 1000;
+  await Promise.all(workerLangs.map(async (lang) => {
+    do results[lang].push(await runOnce(lang));
+    while (Date.now() < end);
+  }));
+  const elapsedMs = Date.now() - start;
+  const wall = elapsedMs / 1000;
+  const summary = langs.length === 1
+    ? summarize(langs[0], concurrency, wall, results[langs[0]])
+    : {
+        ...summarize("mixed", concurrency, wall, Object.values(results).flat()),
+        languages: langs.map((lang) =>
+          summarize(lang, workerLangs.filter((workerLang) => workerLang === lang).length, wall, results[lang]))
+      };
+  return { ...summary, elapsedMs, ...(RAW ? { samples: results } : {}) };
+}
+
+// Only compare equal measurement windows and source-reuse modes.
+function previousRun(config, base) {
   if (!fs.existsSync(RESULTS)) return null;
-  const files = fs.readdirSync(RESULTS).filter((f) => f.endsWith(`-${profile}.json`)).sort().reverse();
+  const files = fs.readdirSync(RESULTS).filter((f) => f.endsWith(`-${config.profile}.json`)).sort().reverse();
   for (const f of files) {
     const run = JSON.parse(fs.readFileSync(path.join(RESULTS, f), "utf8"));
-    if (run.base === base) return run;
+    if (run.base === base && run.seconds === config.seconds && Boolean(run.sameCode) === config.sameCode &&
+        run.levels.some((level) => config.levels.includes(level)) &&
+        (config.profile === "mixed"
+          ? run.langs.join(",") === config.langs.join(",")
+          : run.langs.some((lang) => config.langs.includes(lang)))) return run;
   }
   return null;
 }
@@ -166,25 +195,31 @@ const delta = (now, before) => {
   return ` (${d >= 0 ? "+" : ""}${d}%)`;
 };
 
-const prev = previousRun(config.profile, BASE);
+const prev = previousRun(config, BASE);
 console.log(`${config.profile}: ${config.langs.join(", ")} at ${config.levels.join("/")} concurrent` +
   `${config.seconds ? `, ${config.seconds} s each` : ""} against ${BASE}`);
-if (prev) console.log(`comparing with the previous ${config.profile} run (${prev.startedAt})`);
+if (prev) console.log(`comparing with the previous ${config.profile} run (${prev.startedAt}${prev.label ? ` / ${prev.label}` : ""})`);
 
 const startedAt = new Date().toISOString();
 const steps = [];
 try {
-  for (const lang of config.langs) {
+  const workloads = profileName === "mixed" ? [config.langs] : config.langs.map((lang) => [lang]);
+  for (const langs of workloads) {
     for (const level of config.levels) {
-      const s = await step(lang, level, config.seconds);
+      const s = await step(langs, level, config.seconds);
       steps.push(s);
       const before = prev?.steps.find((p) => p.lang === s.lang && p.concurrency === s.concurrency);
       const line = config.seconds === 0
         ? `${s.lang.padEnd(11)} ${s.failed ? "FAIL" : "ok  "} ${String(s.p50 ?? "-").padStart(6)} ms${delta(s.p50, before?.p50)}`
         : `${s.lang.padEnd(11)} x${String(s.concurrency).padEnd(3)} ${String(s.perMin).padStart(6)}/min${delta(s.perMin, before?.perMin)}` +
-          `  p50 ${s.p50 ?? "-"} ms${delta(s.p50, before?.p50)}  p95 ${s.p95 ?? "-"} ms  ok ${s.ok}/${s.requests}`;
+          `  p50 ${s.p50 ?? "-"} ms${delta(s.p50, before?.p50)}  p95 ${s.p95 ?? "-"} ms${delta(s.p95, before?.p95)}  ok ${s.ok}/${s.requests}`;
       console.log(line);
       for (const [why, count] of Object.entries(s.errors)) console.log(`    ${count} x ${why}`);
+      for (const language of s.languages ?? []) {
+        const prior = before?.languages?.find((result) => result.lang === language.lang);
+        console.log(`  ${language.lang} x${language.concurrency}: ${language.perMin}/min${delta(language.perMin, prior?.perMin)}` +
+          `  p50 ${language.p50 ?? "-"} ms${delta(language.p50, prior?.p50)}  p95 ${language.p95 ?? "-"} ms${delta(language.p95, prior?.p95)}  ok ${language.ok}/${language.requests}`);
+      }
       if (config.seconds) await sleep(5000);
     }
   }

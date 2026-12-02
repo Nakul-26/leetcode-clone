@@ -52,7 +52,7 @@ const AssessmentWorkspace = () => {
   const [mcqAnswerMap, setMcqAnswerMap] = useState({}); // problemId -> selected option indexes
   const [subjectiveAnswerMap, setSubjectiveAnswerMap] = useState({}); // problemId -> free-text answer
   const [submissionMap, setSubmissionMap] = useState({}); // problemId -> submission object
-  const intervalRefs = useRef({}); // problemId -> intervalId
+  const statusWaitRefs = useRef({}); // problemId -> one cancellable long-poll request
   const finishStartedRef = useRef(false);
   const timeAnchorRef = useRef(null); // { wallNow0, perfNow0 } - set once, see computeRemainingSeconds
 
@@ -231,7 +231,8 @@ const AssessmentWorkspace = () => {
   }, [attemptId, codeMap, langMap, codeByLangMap, currentProblemIndex, loading]);
 
   useEffect(() => () => {
-    Object.values(intervalRefs.current).forEach(clearInterval);
+    Object.values(statusWaitRefs.current).forEach(controller => controller.abort());
+    statusWaitRefs.current = {};
   }, []);
 
   const attemptActive = timeLeft !== null && timeLeft > 0;
@@ -496,19 +497,48 @@ const AssessmentWorkspace = () => {
   };
 
   const checkStatus = async (submissionId, problemId) => {
-    try {
-      const res = await api.get(`/api/v1/submissions/${submissionId}`);
-      const submission = res.data;
-      setSubmissionMap(prev => ({ ...prev, [problemId]: submission }));
+    if (statusWaitRefs.current[problemId]) return;
+    const controller = new AbortController();
+    statusWaitRefs.current[problemId] = controller;
+    let retryMs = 500;
+    const waitBeforeRetry = (ms) => new Promise(resolve => {
+      let timer;
+      const finish = () => {
+        clearTimeout(timer);
+        controller.signal.removeEventListener('abort', finish);
+        resolve();
+      };
+      timer = setTimeout(finish, ms);
+      controller.signal.addEventListener('abort', finish, { once: true });
+      if (controller.signal.aborted) finish();
+    });
 
-      if (['Success', 'Fail', 'Error'].includes(submission.status)) {
-        clearInterval(intervalRefs.current[problemId]);
-        delete intervalRefs.current[problemId];
+    try {
+      while (!controller.signal.aborted) {
+        try {
+          const res = await api.get(`/api/v1/submissions/${submissionId}`, {
+            params: { wait_ms: 10000 },
+            signal: controller.signal
+          });
+          if (controller.signal.aborted) return;
+          const submission = res.data;
+          setSubmissionMap(prev => ({ ...prev, [problemId]: submission }));
+          if (['Success', 'Fail', 'Error'].includes(submission.status)) return;
+          retryMs = 500;
+        } catch (err) {
+          if (controller.signal.aborted) return;
+          const status = err.response?.status;
+          if (status && status >= 400 && status < 500) {
+            console.error(err);
+            return;
+          }
+          console.error('Submission status request failed; retrying safely:', err);
+          await waitBeforeRetry(retryMs);
+          retryMs = Math.min(retryMs * 2, 5000);
+        }
       }
-    } catch (err) {
-      console.error(err);
-      clearInterval(intervalRefs.current[problemId]);
-      delete intervalRefs.current[problemId];
+    } finally {
+      if (statusWaitRefs.current[problemId] === controller) delete statusWaitRefs.current[problemId];
     }
   };
 
@@ -575,7 +605,7 @@ const AssessmentWorkspace = () => {
 
   const handleSubmit = async () => {
     const problemId = currentProblem._id;
-    if (intervalRefs.current[problemId]) return;
+    if (statusWaitRefs.current[problemId]) return;
 
     setShowConsole(true);
     setConsoleTab('result');
@@ -595,7 +625,7 @@ const AssessmentWorkspace = () => {
       const newSubmission = res.data;
       setSubmissionMap(prev => ({ ...prev, [problemId]: newSubmission }));
       if (isCodingProblem(currentProblem)) {
-        intervalRefs.current[problemId] = setInterval(() => checkStatus(newSubmission._id, problemId), 2000);
+        void checkStatus(newSubmission._id, problemId);
       }
     } catch (err) {
       console.error(err);

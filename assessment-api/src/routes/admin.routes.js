@@ -228,25 +228,29 @@ router.get("/system-stats", verifyToken, authorizeRoles("admin", "superadmin"), 
     });
 
     // 2. Queue Monitoring
-    let queueLength = 0;
-    let dlqLength = 0;
-    // A throwaway channel: checkQueue on a missing queue closes the channel it ran on, and
-    // the shared one carries every submission publish.
     const connection = getConnection();
-    if (connection) {
-      let channel;
-      try {
-        channel = await connection.createChannel();
-        const queueInfo = await channel.checkQueue(process.env.SUBMISSION_QUEUE || "submission_queue");
-        queueLength = queueInfo.messageCount;
+    const queueHealth = await queueStatsService.getBrokerQueueHealth();
+    let queueLength = queueHealth?.queues?.bulk?.ready ?? null;
+    let dlqLength = queueHealth?.queues?.deadLetters?.ready ?? null;
 
-        // Check DLQ as well
-        const dlqInfo = await channel.checkQueue("submission_dead_letters");
-        dlqLength = dlqInfo.messageCount;
-      } catch (err) {
-        console.error("Failed to check queues:", err.message);
-      } finally {
-        await channel?.close().catch(() => {});
+    // Fallback for brokers where the private management API is disabled. Use a separate
+    // throwaway channel for each queue: checking a missing queue closes that channel.
+    if (connection && (!Number.isFinite(queueLength) || !Number.isFinite(dlqLength))) {
+      for (const [name, assign] of [
+        [process.env.SUBMISSION_QUEUE || "submission_queue", (count) => { queueLength = count; }],
+        ["submission_dead_letters", (count) => { dlqLength = count; }]
+      ]) {
+        let channel;
+        try {
+          channel = await connection.createChannel();
+          channel.on("error", () => {});
+          const queueInfo = await channel.checkQueue(name);
+          assign(queueInfo.messageCount);
+        } catch (err) {
+          console.error("Failed to check queue:", name, err.message);
+        } finally {
+          await channel?.close().catch(() => {});
+        }
       }
     }
 
@@ -301,6 +305,7 @@ router.get("/system-stats", verifyToken, authorizeRoles("admin", "superadmin"), 
       },
       queueLength,
       dlqLength,
+      queueHealth,
       judgeStats,
       health,
       recentSubmissions

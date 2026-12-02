@@ -71,7 +71,7 @@ export function watchSubmission(id, { fallbackPollMs } = {}) {
   waiters.get(key).add(watcher);
 
   return {
-    wait(maxMs) {
+    wait(maxMs, signal) {
       if (pending) {
         pending = false;
         return Promise.resolve();
@@ -79,15 +79,24 @@ export function watchSubmission(id, { fallbackPollMs } = {}) {
       const fallbackMs = fallbackPollMs ?? (listening ? FALLBACK_POLL_MS : POLL_MS_WITHOUT_LISTENER);
       const ms = Math.max(0, Math.min(maxMs, fallbackMs));
       return new Promise((resolve) => {
+        let settled = false;
         const timer = setTimeout(done, ms);
+        const onAbort = () => done();
         function done() {
+          if (settled) return;
+          settled = true;
           clearTimeout(timer);
-          wakeUp = null;
-          finishWait = null;
+          signal?.removeEventListener("abort", onAbort);
+          if (wakeUp === done) wakeUp = null;
+          if (finishWait === done) finishWait = null;
           resolve();
         }
         wakeUp = done;
         finishWait = done;
+        if (signal) {
+          signal.addEventListener("abort", onAbort, { once: true });
+          if (signal.aborted) done();
+        }
       });
     },
     cancel() {

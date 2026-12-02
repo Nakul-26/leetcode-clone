@@ -80,7 +80,17 @@ Things to know:
   resolve to someone else's container. nginx also re-resolves the name every few seconds, so a redeployed API is
   found without restarting the frontend. If `/api` returns 502 while the API itself is healthy, read the frontend
   container log: `connect() failed (111: Connection refused)` points at this hop.
-- Client IPs: nginx forwards `X-Forwarded-For`, but the API does not trust proxies yet (see Known risks).
+- Client IPs: rate limiting uses `CF-Connecting-IP` only when the API's TCP peer is a private/loopback proxy; it does not use the `X-Forwarded-For` chain.
+
+### Submission result status requests
+
+The authenticated browser route `GET /api/v1/submissions/:id` accepts optional `wait_ms` from 0 to
+10,000. Without it, the route returns immediately as before. With a positive value, it returns as
+soon as the judge's Redis completion event is observed, or at the deadline; Mongo is checked every
+five seconds as a recovery path if the event is missed. The JSON response is unchanged. Clients can
+repeat the GET only while the status is `Pending` or `Running`; retry transient GET failures with
+backoff. A GET is safe to retry. Do not blindly retry a submission POST after a lost response,
+because the API may already have accepted it.
 
 ---
 
@@ -155,7 +165,7 @@ The judge's HTTP port has **no authentication**; the network boundary is the onl
 | What | Where | Look for |
 |---|---|---|
 | Overall health | `GET /api/health` | `mongodb`, `redis`, `rabbitmq`, `judge` all `connected` |
-| Queue depth, dead letters, per-client monthly usage | `GET /api/admin/queue-stats` (superadmin) | `queues.bulk`/`interactive` climbing; `deadLetters` above 0; `saturation` approaching 1 (publishing fails at 5000) |
+| Queue depth, dead letters, per-client monthly usage | `GET /api/admin/queue-stats` (superadmin) | `queues.bulk`/`interactive` climbing; `deadLetters` above 0; `saturation` approaching 1 (RabbitMQ rejects new publishes at 5000 ready messages per submission queue) |
 | One client's standing | `GET /api/admin/api-clients/:id/usage` | `usedThisMonth` vs `monthlyQuota` |
 | Tenant stats | `GET /api/admin/system-stats` (admin: own college; superadmin: all) | |
 | Judge pool and acquire-wait metrics | `GET :8081/stats` on the judge, internal only | Rising acquire wait is the scale-up signal |
@@ -278,7 +288,7 @@ Ad-hoc (public API) rows are deleted after 24 hours regardless.
 
 ### `503 Service Overloaded` or `Queue Service Unavailable`
 
-- *Overloaded*: a queue passed 5000 messages. The judge cannot keep up. Check `queue-stats`, look for a client
+- *Overloaded*: a submission queue reached its 5000-ready-message policy limit. RabbitMQ rejects additional publishes (including concurrent publishers); unacknowledged deliveries are not part of the ready-message count. The judge cannot keep up. Check `queue-stats`, look for a client
   flooding (the per-client table shows who), and consider lowering that client's `rateLimitPerMin`.
 - *Unavailable*: the API cannot reach RabbitMQ. Check the broker. The legacy synchronous path still works.
 
@@ -384,7 +394,8 @@ fix waiting for its turn.
 ### Stdin throughput profiling (2026-11-28)
 
 The judge's internal `/stats` response exposes `metrics.stages`, grouped by language,
-and `metrics.stage_bucket_bounds_ms`. Each stage has cumulative count, total milliseconds,
+and `metrics.stage_bucket_bounds_ms` (1, 5, 10, 25, 50, 100, 250, 1,000, 5,000,
+10,000, 30,000, 60,000, 120,000, and 300,000 ms). Each stage has cumulative count, total milliseconds,
 maximum milliseconds, and non-cumulative histogram buckets (the last bucket is above the
 largest published bound). Take snapshots before/after a run: mean latency over that interval
 is the change in total divided by the change in count. The reported maximum is since startup,

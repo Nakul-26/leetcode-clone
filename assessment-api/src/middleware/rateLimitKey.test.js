@@ -7,14 +7,18 @@ import { rateLimitKey, isApiKeyJudgeRoute } from "./rateLimitKey.js";
 const req = (headers = {}, ip = "172.18.0.5", originalUrl = "/api/v1/problems") => ({ headers, ip, originalUrl });
 
 describe("rateLimitKey", () => {
-  it("counts each visitor separately behind the proxy", () => {
-    expect(rateLimitKey(req({ "cf-connecting-ip": "203.0.113.7" }))).toBe("203.0.113.7");
-    expect(rateLimitKey(req({ "cf-connecting-ip": "203.0.113.8" }))).toBe("203.0.113.8");
+  it("uses Cloudflare's visitor address behind a private proxy", () => {
+    expect(rateLimitKey(req({ "cf-connecting-ip": "203.0.113.7" }, "172.18.0.5")).startsWith("203.0.113.7")).toBe(true);
+    expect(rateLimitKey(req({ "cf-connecting-ip": "203.0.113.8" }, "172.18.0.5")).startsWith("203.0.113.8")).toBe(true);
   });
 
   it("falls back to the socket address without Cloudflare's header", () => {
     expect(rateLimitKey(req({}))).toBe("172.18.0.5");
     expect(rateLimitKey(req({ "cf-connecting-ip": "  " }))).toBe("172.18.0.5");
+  });
+
+  it("ignores a spoofed Cloudflare address from a public peer", () => {
+    expect(rateLimitKey(req({ "cf-connecting-ip": "198.51.100.9" }, "198.51.100.2"))).toBe("198.51.100.2");
   });
 
   it("groups IPv6 visitors by subnet", () => {

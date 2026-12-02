@@ -69,22 +69,24 @@ app.use((req, res, next) => {
   req.id = req.headers["x-request-id"] || uuidv4();
   res.setHeader("x-request-id", req.id);
   const isCodeAssessBatch = /^\/api(?:\/v1)?\/codeAssess\/submissions\/batch\/?(?:\?|$)/.test(req.url);
-  if (isCodeAssessBatch) {
+  const isExternalInterviewLink = /^\/api(?:\/v1)?\/interview-slots\/external\/[^/?]+(?:\/scorecard)?(?:\?|$)/.test(req.url);
+  if (isCodeAssessBatch || isExternalInterviewLink) {
+    const safeLogPrefix = isCodeAssessBatch ? "CODEASSESS_BATCH_HTTP" : "INTERVIEW_LINK_HTTP";
     const waitMs = Number(new URL(req.url, "http://localhost").searchParams.get("wait_ms") || 0);
-    const slowRequestMs = waitMs > 0 ? 15_000 : 1000;
+    const slowRequestMs = isCodeAssessBatch && waitMs > 0 ? 15_000 : 1000;
     const startedAt = Date.now();
     res.once("finish", () => {
       const durationMs = Date.now() - startedAt;
       if (res.statusCode >= 500 || durationMs >= slowRequestMs) {
-        console.warn(`[CODEASSESS_BATCH_HTTP] req=${req.id} method=${req.method} status=${res.statusCode} duration_ms=${durationMs}`);
+        console.warn(`[${safeLogPrefix}] req=${req.id} method=${req.method} status=${res.statusCode} duration_ms=${durationMs}`);
       }
     });
     res.once("close", () => {
       if (!res.writableFinished) {
-        console.warn(`[CODEASSESS_BATCH_HTTP] req=${req.id} method=${req.method} client_closed duration_ms=${Date.now() - startedAt}`);
+        console.warn(`[${safeLogPrefix}] req=${req.id} method=${req.method} client_closed duration_ms=${Date.now() - startedAt}`);
       }
     });
-    // Avoid writing every batch-poll URL (which contains opaque tokens) to stdout.
+    // These routes contain bearer tokens in the URL; log only request metadata.
     next();
     return;
   }

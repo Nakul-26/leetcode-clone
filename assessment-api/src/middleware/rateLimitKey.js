@@ -1,17 +1,32 @@
 import { ipKeyGenerator } from "express-rate-limit";
+import { isIP } from "node:net";
+
+function isPrivateProxyAddress(value) {
+  if (typeof value !== "string") return false;
+  const address = value.toLowerCase().replace(/^::ffff:/, "");
+  if (isIP(address) === 4) {
+    const [a, b] = address.split(".").map(Number);
+    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  if (isIP(address) === 6) return address === "::1" || address.startsWith("fc") || address.startsWith("fd") || address.startsWith("fe8") || address.startsWith("fe9") || address.startsWith("fea") || address.startsWith("feb");
+  return false;
+}
 
 // Who a rate limit counts against. Requests reach the API through Cloudflare, cloudflared and
 // the frontend's nginx, and the app does not set "trust proxy", so req.ip is the proxy's
 // address for every visitor: each limiter was one bucket shared by the whole site (100 logins
 // per 15 minutes for everyone, and a load test could lock all users out of /api).
 //
-// Cloudflare sets CF-Connecting-IP to the visitor's address and overwrites any value the
-// client sends. A request that skips Cloudflare (straight to a published host port) can set
-// the header itself, which only lets it pick its own bucket; it falls back to req.ip when
-// absent. ipKeyGenerator groups IPv6 addresses by /56 so one host can't rotate addresses.
+// Only consume CF-Connecting-IP when the TCP peer is a private/loopback proxy. A caller
+// reaching the published API port directly can supply arbitrary headers, so use its socket
+// address in that case. ipKeyGenerator groups IPv6 addresses by /56.
 export function rateLimitKey(req) {
   const header = req.headers["cf-connecting-ip"];
-  const ip = (typeof header === "string" && header.trim()) || req.ip || "";
+  const peer = req.ip || req.socket?.remoteAddress || "";
+  const forwardedIp = typeof header === "string" ? header.trim() : "";
+  const ip = isPrivateProxyAddress(peer) && isIP(forwardedIp)
+    ? forwardedIp
+    : peer;
   return ipKeyGenerator(ip);
 }
 

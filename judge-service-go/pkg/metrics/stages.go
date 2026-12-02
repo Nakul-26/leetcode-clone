@@ -21,10 +21,12 @@ type StageSnapshot struct {
 	Count   int64     `json:"count"`
 	TotalMs float64   `json:"total_ms"`
 	MaxMs   float64   `json:"max_ms"`
-	Buckets [10]int64 `json:"buckets"`
+	Buckets [15]int64 `json:"buckets"`
 }
 
-var stageBounds = [...]float64{1, 5, 10, 25, 50, 100, 250, 1000, 5000}
+// Queue age can exceed a minute during an arrival burst. Keep finer short-stage bounds,
+// then extend into seconds so /stats can distinguish a 10s queue from a 2m queue.
+var stageBounds = [...]float64{1, 5, 10, 25, 50, 100, 250, 1000, 5000, 10000, 30000, 60000, 120000, 300000}
 var stages = struct {
 	sync.Mutex
 	values map[string]map[string]StageSnapshot

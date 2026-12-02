@@ -32,7 +32,8 @@ func (f *fakeDaemon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/containers/sandbox1/json":
 		_, _ = io.WriteString(w, `{"Id":"sandbox1","Config":{"Image":"judge-go-env","Labels":{"managed-by":"judge-service"}},
-			"HostConfig":{"NetworkMode":"none","CapAdd":["KILL"],"Privileged":false},"Mounts":[]}`)
+			"HostConfig":{"NetworkMode":"none","CapAdd":["KILL"],"CapDrop":["ALL"],"SecurityOpt":["no-new-privileges:true"],
+			"Memory":1073741824,"PidsLimit":128,"ReadonlyRootfs":true,"Privileged":false},"Mounts":[]}`)
 		return
 	case "/containers/mongo1/json":
 		_, _ = io.WriteString(w, `{"Id":"mongo1","Config":{"Image":"mongo:6.0","Labels":{}},

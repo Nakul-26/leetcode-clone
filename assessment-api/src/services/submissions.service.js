@@ -3,6 +3,7 @@ import * as problemsRepo from "../repositories/problems.repo.js";
 import * as attemptsRepo from "../repositories/assessmentAttempts.repo.js";
 import * as assessmentsRepo from "../repositories/assessments.repo.js";
 import { publishSubmissionMessage } from "./evaluation.service.js";
+import { watchSubmission } from "./submissionEvents.service.js";
 import { recalculateAttemptScore } from "./assessments.service.js";
 import { getCacheJSON, setCacheJSON } from "./cache.service.js";
 import { checkCollegeSubmissionQuota, checkStudentSubmissionQuota } from "./quota.service.js";
@@ -335,15 +336,27 @@ export function sanitizeSubmissionForStudent(submission, problem) {
   return normalized;
 }
 
-export async function submitSolution({ problemId, code, language, selectedOptions = null, answerText = null, userId, collegeId = null, role = null, assessmentId = null, attemptId = null, requestId = null, externalStudentId = null, externalAssessmentId = null, apiClientId = null, stopOnFirstFailure = false }) {
-  await validateAssessmentSubmission({ problemId, language, userId, assessmentId, attemptId });
+export async function submitSolution({ problemId, code, language, selectedOptions = null, answerText = null, userId, collegeId = null, role = null, assessmentId = null, attemptId = null, requestId = null, externalStudentId = null, externalAssessmentId = null, apiClientId = null, stopOnFirstFailure = false, onTiming }) {
+  const totalStarted = performance.now();
+  const timings = {};
+  const measure = async (name, fn) => {
+    const started = performance.now();
+    try { return await fn(); }
+    finally {
+      timings[name] = performance.now() - started;
+      // Publish completed spans incrementally so an admission or Rabbit failure still
+      // returns the timings already collected for that request.
+      onTiming?.(timings);
+    }
+  };
+  await measure("assessment_validation", () => validateAssessmentSubmission({ problemId, language, userId, assessmentId, attemptId }));
 
   // Checked before any submission record is created so a rejected request never
   // leaves behind an orphan "Pending" submission that nothing will process. Student
   // limit first: a student hitting their own cap gets a specific, actionable message
   // instead of a confusing "your whole college is rate-limited" when it's really just
   // them submitting too fast.
-  const studentQuota = await checkStudentSubmissionQuota(userId);
+  const studentQuota = await measure("quota_check", () => checkStudentSubmissionQuota(userId));
   if (!studentQuota.allowed) {
     throw new HttpError(429, "Submission quota exceeded", {
       msg: `You've submitted too many times in a short period (${studentQuota.limit} per ${studentQuota.windowSeconds}s). Please wait a moment and try again.`
@@ -351,7 +364,7 @@ export async function submitSolution({ problemId, code, language, selectedOption
   }
 
   if (collegeId) {
-    const quota = await checkCollegeSubmissionQuota(collegeId);
+    const quota = await measure("college_quota_check", () => checkCollegeSubmissionQuota(collegeId));
     if (!quota.allowed) {
       throw new HttpError(429, "Submission quota exceeded", {
         msg: `Submission quota exceeded for this college (${quota.limit} per ${quota.windowSeconds}s). Please try again shortly.`
@@ -361,7 +374,7 @@ export async function submitSolution({ problemId, code, language, selectedOption
     // Phase 2 billing hard cap — separate from the fairness quota above (that one
     // throttles bursts within a short window; this one enforces the plan's monthly
     // submission allowance).
-    const planUsage = await checkPlanUsageLimit(collegeId);
+    const planUsage = await measure("plan_usage_check", () => checkPlanUsageLimit(collegeId));
     if (!planUsage.allowed) {
       throw new HttpError(402, "Plan usage limit exceeded", {
         msg: `This college has used its plan's monthly submission allowance (${planUsage.limit}). Upgrade to continue.`
@@ -369,7 +382,7 @@ export async function submitSolution({ problemId, code, language, selectedOption
     }
   }
 
-  const problem = await problemsRepo.findById(problemId);
+  const problem = await measure("problem_lookup", () => problemsRepo.findById(problemId));
   // Another college's private problem does not exist for this submitter (problemAccess.js).
   if (!problem || !canSeeProblem(problem, { role, collegeId })) {
     return { notFound: true };
@@ -405,7 +418,7 @@ export async function submitSolution({ problemId, code, language, selectedOption
   // submission then fails to enqueue.
   let admission = null;
   if (apiClientId) {
-    admission = await admitApiClient(apiClientId, 1);
+    admission = await measure("client_admission", () => admitApiClient(apiClientId, 1));
     if (!admission.allowed) {
       const status = admission.code === "exceeds_rate_limit" ? 422 : 429;
       const err = new HttpError(status, "API client limit reached", { msg: admission.message, code: admission.code });
@@ -433,9 +446,9 @@ export async function submitSolution({ problemId, code, language, selectedOption
 
   let submission;
   try {
-    submission = await submissionsRepo.create(submissionData);
+    submission = await measure("submission_create", () => submissionsRepo.create(submissionData));
 
-    await logSubmitProblemEvent(attemptId, problem, submission);
+    await measure("attempt_event", () => logSubmitProblemEvent(attemptId, problem, submission));
 
     const messageBody = buildJudgeMessageBody({
       submissionId: submission._id.toString(),
@@ -458,7 +471,7 @@ export async function submitSolution({ problemId, code, language, selectedOption
       throw new HttpError(500, "Invalid submission message", { msg: "Internal server error: invalid submission message" });
     }
 
-    await publishSubmissionMessage(messageBody);
+    await measure("rabbit_publish_confirm", () => publishSubmissionMessage(messageBody));
   } catch (err) {
     await admission?.refund();
     // The row was created before the publish. If the message never reached the queue nothing
@@ -469,13 +482,32 @@ export async function submitSolution({ problemId, code, language, selectedOption
     throw err;
   }
 
+  timings.service_total = performance.now() - totalStarted;
+  onTiming?.(timings);
   return { submission };
 }
 
 // A submission as its viewer sees it, with a short summary of what went wrong
 // (docs/plans/EDITOR_UX_PLAN.md B4). Computed on read, so older submissions get it too.
-export async function getSubmissionById(id, auth = {}) {
-  const result = await loadSubmissionForViewer(id, auth);
+export async function getSubmissionById(id, auth = {}, { waitMs = 0, signal } = {}) {
+  let result;
+  if (waitMs > 0) {
+    const deadline = Date.now() + waitMs;
+    const watch = watchSubmission(id, { fallbackPollMs: 5000 });
+    try {
+      result = await loadSubmissionForViewer(id, auth);
+      while (!signal?.aborted && result.submission && ["Pending", "Running"].includes(result.submission.status)) {
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 0) break;
+        await watch.wait(remainingMs, signal);
+        if (!signal?.aborted) result = await loadSubmissionForViewer(id, auth);
+      }
+    } finally {
+      watch.cancel();
+    }
+  } else {
+    result = await loadSubmissionForViewer(id, auth);
+  }
   const submission = result.submission;
   if (!submission?.testResult || !submission.code) return result;
   const plain = typeof submission.toObject === "function" ? submission.toObject() : { ...submission };
@@ -531,7 +563,7 @@ export async function getMySubmissions(userId, query = {}) {
 }
 
 export async function getMyAnalytics(userId) {
-  const submissions = await submissionsRepo.findByUserId(userId, { limit: 1000 }); // Max 1000 for realistic analytics
+  const submissions = await submissionsRepo.findByUserIdForAnalytics(userId);
   
   let totalAttempted = 0;
   let totalSolved = 0;
@@ -550,8 +582,9 @@ export async function getMyAnalytics(userId) {
       solvedProblemIds.add(pId);
     }
 
-    // Using the populated problemId object if available
-    if (sub.problemId && typeof sub.problemId === 'object' && sub.problemId.tags) {
+    // The analytics query populates tags and difficulty for all distinct problems in one
+    // database query, avoiding a sequential lookup for every submission.
+    if (sub.problemId && typeof sub.problemId === 'object') {
       const difficulty = sub.problemId.difficulty || 'Medium';
       // We only count difficulty for solved problems to get "average solved difficulty".
       if (isSuccess) problemDifficultyStats[difficulty]++;
@@ -566,26 +599,6 @@ export async function getMyAnalytics(userId) {
           tagStats[tag].solved++;
         }
       });
-    } else {
-      // If not fully populated, we would need to fetch it, but findByUserId populates 'title'.
-      // To get tags and difficulty, we need to modify findByUserId to populate those, or fetch here.
-      // Let's fetch the full problem if tags are missing to be safe, but ideally repo is updated.
-      const problem = await problemsRepo.findById(pId);
-      if (problem) {
-        const difficulty = problem.difficulty || 'Medium';
-        if (isSuccess) problemDifficultyStats[difficulty]++;
-        
-        const tags = problem.tags || [];
-        tags.forEach(tag => {
-          if (!tagStats[tag]) {
-            tagStats[tag] = { attempted: 0, solved: 0 };
-          }
-          tagStats[tag].attempted++;
-          if (isSuccess) {
-            tagStats[tag].solved++;
-          }
-        });
-      }
     }
   }
 

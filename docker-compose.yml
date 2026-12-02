@@ -26,10 +26,11 @@ services:
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 30s
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping && (test -f /tmp/judge-queue-policy-ready || (rabbitmqctl set_policy judge-submission-ready-depth '^(submission_queue|submission_queue_fast)$$' '{\"max-length\":5000,\"overflow\":\"reject-publish\"}' --apply-to queues && touch /tmp/judge-queue-policy-ready))"]
+      interval: 5s
       timeout: 30s
       retries: 3
+      start_period: 10s
     networks:
       - assessment-net
 

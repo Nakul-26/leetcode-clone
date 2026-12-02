@@ -42,12 +42,10 @@ export async function publishSubmissionMessage(messageBody, { queue = BULK_QUEUE
     });
     const queueAssertMs = performance.now() - started;
 
-    // Backpressure Protection
+    // Early backpressure response. The RabbitMQ max-length policy is the authoritative
+    // cross-process bound; this snapshot alone is not atomic with the publish.
     if (q.messageCount >= MAX_QUEUE_DEPTH) {
-      const error = new Error("Service Overloaded: Too many pending submissions");
-      error.status = 503;
-      error.body = { msg: "System overloaded with pending submissions. Please try again in a few moments.", retryAfter: 60 };
-      throw error;
+      throw queueCapacityError();
     }
 
     started = performance.now();
@@ -56,12 +54,21 @@ export async function publishSubmissionMessage(messageBody, { queue = BULK_QUEUE
     return { rabbitInitMs, topologyMs, queueAssertMs, publisherConfirmMs };
   } catch (err) {
     if (err.status === 503) throw err; // Pass backpressure error through
+    if (err.code === "RABBITMQ_PUBLISH_NACK") throw queueCapacityError();
     console.error("RabbitMQ Publish Error:", err);
     const error = new Error("Queue Service Unavailable");
     error.status = 503;
     error.body = { msg: "Submission queue is temporarily unavailable. Please try again.", retryAfter: 30 };
     throw error;
   }
+}
+
+function queueCapacityError() {
+  const error = new Error("Service Overloaded: Too many pending submissions");
+  error.status = 503;
+  error.retryAfter = 60;
+  error.body = { msg: "System overloaded with pending submissions. Please try again in a few moments.", retryAfter: 60 };
+  return error;
 }
 
 // amqplib calls the callback when the broker acks (err null) or nacks the message, and with
@@ -75,7 +82,13 @@ function sendConfirmed(channel, queue, body, options) {
     );
     channel.sendToQueue(queue, body, options, (err) => {
       clearTimeout(timer);
-      if (err) reject(err instanceof Error ? err : new Error("RabbitMQ rejected the publish"));
+      if (err) {
+        const rejected = err instanceof Error ? err : new Error("RabbitMQ rejected the publish");
+        // amqplib also passes channel-close errors to outstanding confirm callbacks. Only
+        // RabbitMQ's negative publisher-confirm response denotes queue-capacity backpressure.
+        if (/message nacked/i.test(rejected.message)) rejected.code = "RABBITMQ_PUBLISH_NACK";
+        reject(rejected);
+      }
       else resolve();
     });
   });

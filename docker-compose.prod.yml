@@ -191,11 +191,13 @@ services:
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 30s
+      # Establish the broker-side hard bound once per container. The marker is container-local,
+      # while the policy is durable broker metadata. API and judge wait for this health check.
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping && (test -f /tmp/judge-queue-policy-ready || (rabbitmqctl set_policy judge-submission-ready-depth '^(submission_queue|submission_queue_fast)$$' '{\"max-length\":5000,\"overflow\":\"reject-publish\"}' --apply-to queues && touch /tmp/judge-queue-policy-ready))"]
+      interval: 5s
       timeout: 30s
       retries: 5
-      start_period: 30s
+      start_period: 10s
     # Management UI intentionally not exposed. Uncomment only for debugging:
     # ports:
     #   - "15672:15672"
