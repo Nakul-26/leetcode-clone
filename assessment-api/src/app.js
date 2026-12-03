@@ -67,6 +67,9 @@ const interviewLinkLimiter = rateLimit({
 });
 
 app.use((req, res, next) => {
+  // Keep an API-side wall-clock span for the CodeAssess batch handlers. Comparing this
+  // with nginx/client timing tells us whether long gateway requests spent time in the API.
+  req.apiRequestStartedAt = performance.now();
   req.id = req.headers["x-request-id"] || uuidv4();
   res.setHeader("x-request-id", req.id);
   const isCodeAssessBatch = /^\/api(?:\/v1)?\/codeAssess\/submissions\/batch\/?(?:\?|$)/.test(req.url);

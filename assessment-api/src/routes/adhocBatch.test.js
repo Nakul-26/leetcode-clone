@@ -57,6 +57,7 @@ describe("Batch endpoint: same-source coalescing", () => {
     const res = await post(key, [item("1"), item("2"), item("3")]);
     expect(res.status).toBe(201);
     expect(res.headers["server-timing"]).toMatch(/body_parse;dur=\d+(\.\d+)?/);
+    expect(res.headers["server-timing"]).toMatch(/request_total;dur=\d+(\.\d+)?/);
     expect(res.headers["server-timing"]).toMatch(/preparation;dur=\d+(\.\d+)?/);
     expect(res.headers["server-timing"]).toContain("submissionCreateMs;dur=");
     expect(res.headers["server-timing"]).toContain("publisherConfirmMs;dur=3.0");
