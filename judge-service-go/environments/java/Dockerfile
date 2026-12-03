@@ -19,7 +19,7 @@ RUN addgroup --system judge && adduser --system --ingroup judge judge
 ARG GSON_VERSION=2.10.1
 RUN apt-get update \
     && apt-get install -y --no-install-recommends wget \
-    && wget -O /tmp/gson.jar https://repo1.maven.org/maven2/com/google/code/gson/gson/${GSON_VERSION}/gson-${GSON_VERSION}.jar \
+    && wget --tries=5 --waitretry=2 -O /tmp/gson.jar https://repo.maven.apache.org/maven2/com/google/code/gson/gson/${GSON_VERSION}/gson-${GSON_VERSION}.jar \
     && mkdir -p /usr/share/java \
     && mv /tmp/gson.jar /usr/share/java/gson.jar \
     && apt-get purge -y --auto-remove wget \
