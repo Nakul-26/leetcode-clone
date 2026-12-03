@@ -11,11 +11,19 @@ map $http_upgrade $connection_upgrade {
     ''      close;
 }
 
-# Docker's embedded DNS. With a variable in proxy_pass, nginx looks the name up again at
-# request time (honouring this short TTL) instead of once at startup, so a recreated API
-# container is found automatically. Resolving only at startup left nginx talking to a stale
-# address after redeploys, which showed up as "502 / connection refused".
+# Docker's embedded DNS. The upstream's `resolve` parameter refreshes the API address when
+# Docker replaces its container, avoiding a stale address after redeploys.
 resolver 127.0.0.11 valid=10s ipv6=off;
+
+# Keep a small per-worker pool of idle API connections. Without an upstream pool, nginx's
+# default `Connection: close` tears down the API TCP connection after every request. At high
+# batch/poll rates that adds avoidable connect/accept churn on the single-process Node API.
+# `resolve` plus the shared zone preserves recovery when Docker replaces the API container IP.
+upstream assessment_api {
+    zone assessment_api 64k;
+    server ${API_UPSTREAM} resolve;
+    keepalive 32;
+}
 
 server {
     listen 80;
@@ -43,7 +51,7 @@ server {
     }
 
     location /api/ {
-        proxy_pass http://$api_upstream;
+        proxy_pass http://assessment_api;
         proxy_http_version 1.1;
         # Client-visible timings let the load runner split edge/proxy time from API
         # Server-Timing spans. These contain durations and byte counts only.
@@ -54,6 +62,8 @@ server {
         add_header X-Assessment-Request-Length "$request_length" always;
         add_header X-Assessment-Bytes-Sent "$bytes_sent" always;
         proxy_set_header Host $host;
+        # Required for nginx upstream keepalive; the default is `Connection: close`.
+        proxy_set_header Connection "";
         proxy_set_header X-Real-IP $remote_addr;
         # Append to the chain rather than overwrite it, so the real client address survives
         # the Cloudflare -> Traefik -> nginx hops once the API is told to trust them.
