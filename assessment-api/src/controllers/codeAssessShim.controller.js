@@ -126,6 +126,7 @@ export async function getRawExecution(req, res) {
 // token and its own result. Requires an API key, because a coalesced result can only be read
 // back through the queue-backed path; a shared-secret caller has no such path.
 export async function submitBatch(req, res) {
+  const preparationStartedAt = performance.now();
   if (!req.apiClient) {
     return res.status(403).json({ error: "Batch submissions require an API key" });
   }
@@ -160,6 +161,7 @@ export async function submitBatch(req, res) {
   // Invalid items are answered in place and excluded from execution, so one bad item
   // doesn't reject the rest of the batch.
   const valid = prepared.filter((p) => !p.invalid);
+  const preparationMs = performance.now() - preparationStartedAt;
 
   // The whole batch is admitted or refused together, in test cases. Admitting part of it would
   // leave the caller to work out which items ran.
@@ -199,7 +201,7 @@ export async function submitBatch(req, res) {
   const out = prepared.map((p) => (p.invalid ? { error: p.invalid } : queued[next++]));
   const totalMs = admissionMs + enqueueMs;
   const stageHeader = Object.entries(enqueueStages).map(([key, value]) => `${key};dur=${value.toFixed(1)}`).join(", ");
-  res.setHeader("Server-Timing", `key_auth;dur=${Number(req.apiClientAuthMs || 0).toFixed(1)}, admission;dur=${admissionMs}, ${stageHeader}, enqueue;dur=${enqueueMs}`);
+  res.setHeader("Server-Timing", `key_auth;dur=${Number(req.apiClientAuthMs || 0).toFixed(1)}, body_parse;dur=${Number(req.jsonBodyParseMs || 0).toFixed(1)}, preparation;dur=${preparationMs.toFixed(1)}, admission;dur=${admissionMs}, ${stageHeader}, enqueue;dur=${enqueueMs}`);
   if (totalMs >= 1000) {
     console.warn(`[CODEASSESS_BATCH_POST] req=${req.id} cases=${valid.length} admission_ms=${admissionMs} enqueue_ms=${enqueueMs} rejected=${rejected}`);
   }
@@ -210,6 +212,7 @@ export async function submitBatch(req, res) {
 // Answers { submissions: [...] } in the order the tokens were given; a token that is unknown,
 // malformed or belongs to another client is null.
 export async function getBatch(req, res) {
+  const preparationStartedAt = performance.now();
   if (!req.apiClient) {
     return res.status(403).json({ error: "Batch submissions require an API key" });
   }
@@ -225,6 +228,7 @@ export async function getBatch(req, res) {
   if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > 10_000) {
     return res.status(422).json({ error: "wait_ms must be an integer between 0 and 10000" });
   }
+  const preparationMs = performance.now() - preparationStartedAt;
   let docs;
   let queryMs;
   let waitedMs = 0;
@@ -246,7 +250,7 @@ export async function getBatch(req, res) {
   const shapeStartedAt = Date.now();
   const submissions = docs.map((doc, i) => (doc ? toApiResponse(doc, tokens[i]) : null));
   const shapeMs = Date.now() - shapeStartedAt;
-  res.setHeader("Server-Timing", `key_auth;dur=${Number(req.apiClientAuthMs || 0).toFixed(1)}, submission_query;dur=${queryMs}, event_wait;dur=${waitedMs}, response_shape;dur=${shapeMs}`);
+  res.setHeader("Server-Timing", `key_auth;dur=${Number(req.apiClientAuthMs || 0).toFixed(1)}, preparation;dur=${preparationMs.toFixed(1)}, submission_query;dur=${queryMs}, event_wait;dur=${waitedMs}, response_shape;dur=${shapeMs}`);
   if (queryMs >= 1000 || shapeMs >= 1000) {
     console.warn(`[CODEASSESS_BATCH_GET] req=${req.id} tokens=${tokens.length} key_auth_ms=${req.apiClientAuthMs || 0} submission_query_ms=${queryMs} response_shape_ms=${shapeMs}`);
   }

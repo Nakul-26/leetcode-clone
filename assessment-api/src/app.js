@@ -8,6 +8,7 @@ import routes from "./routes/index.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { getAllowedOrigins } from "./config/corsOrigins.js";
 import { rateLimitKey, isApiKeyJudgeRoute } from "./middleware/rateLimitKey.js";
+import { timedJsonParser } from "./middleware/timedJsonParser.js";
 
 import swaggerUi from "swagger-ui-express";
 import { swaggerSpec } from "./config/swagger.js";
@@ -138,8 +139,8 @@ app.use((req, res, next) => {
 // The CodeAssess shim carries base64 source+stdin payloads that can comfortably exceed
 // the platform's normal 100kb request cap; give it its own, larger limit before the
 // general parser below runs (body-parser skips re-parsing an already-consumed body).
-app.use("/api/codeAssess", express.json({ limit: "2mb" }));
-app.use("/api/v1/codeAssess", express.json({ limit: "2mb" }));
+app.use("/api/codeAssess", timedJsonParser({ limit: "2mb" }));
+app.use("/api/v1/codeAssess", timedJsonParser({ limit: "2mb" }));
 // Stripe webhook signature verification needs the raw, unparsed body — mounted ahead
 // of the general express.json() below for the same reason as the codeAssess shim above.
 app.use("/api/billing/webhook", express.raw({ type: "application/json" }));
