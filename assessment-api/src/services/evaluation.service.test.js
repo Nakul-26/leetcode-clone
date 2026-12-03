@@ -8,10 +8,18 @@ vi.mock("../config/rabbit.js", () => ({
 
 import { publishSubmissionMessage } from "./evaluation.service.js";
 
-function makeChannel({ ready = 0, confirmError = null } = {}) {
+function makeChannel({ confirmError = null, assertError = null } = {}) {
+  let declarationError = assertError;
   return {
     assertExchange: vi.fn(async () => undefined),
-    assertQueue: vi.fn(async () => ({ messageCount: ready })),
+    assertQueue: vi.fn(async (queue) => {
+      if (queue === "submission_queue" && declarationError) {
+        const err = declarationError;
+        declarationError = null;
+        throw err;
+      }
+      return {};
+    }),
     bindQueue: vi.fn(async () => undefined),
     sendToQueue: vi.fn((_queue, _body, _options, callback) => callback(confirmError))
   };
@@ -26,45 +34,65 @@ describe("publishSubmissionMessage backpressure", () => {
     vi.restoreAllMocks();
   });
 
-  it("allows a queue below its ready-message limit and waits for publisher confirmation", async () => {
-    fake.channel = makeChannel({ ready: 4999 });
+  it("declares each queue once per channel and confirms every publish", async () => {
+    fake.channel = makeChannel();
 
-    const timings = await publishSubmissionMessage({ submissionId: "test-id" });
+    const first = await publishSubmissionMessage({ submissionId: "test-id" });
+    const second = await publishSubmissionMessage({ submissionId: "test-id-2" });
 
-    expect(fake.channel.sendToQueue).toHaveBeenCalledOnce();
+    expect(fake.channel.assertExchange).toHaveBeenCalledOnce();
+    expect(fake.channel.assertQueue.mock.calls.filter(([queue]) => queue === "submission_dead_letters")).toHaveLength(1);
+    expect(fake.channel.assertQueue.mock.calls.filter(([queue]) => queue === "submission_queue")).toHaveLength(1);
+    expect(fake.channel.sendToQueue).toHaveBeenCalledTimes(2);
     expect(fake.channel.sendToQueue.mock.calls[0][0]).toBe("submission_queue");
     expect(JSON.parse(fake.channel.sendToQueue.mock.calls[0][1].toString())).toMatchObject({
       submissionId: "test-id",
       queuedAtUnixMs: expect.any(Number)
     });
-    expect(timings).toEqual(expect.objectContaining({
+    expect(first).toEqual(expect.objectContaining({
       rabbitInitMs: expect.any(Number),
       topologyMs: expect.any(Number),
       queueAssertMs: expect.any(Number),
       publisherConfirmMs: expect.any(Number)
     }));
+    expect(second.queueAssertMs).toEqual(expect.any(Number));
   });
 
-  it("rejects at the ready-message limit before publishing", async () => {
-    fake.channel = makeChannel({ ready: 5000 });
+  it("coalesces concurrent first-time declarations on a channel", async () => {
+    fake.channel = makeChannel();
+    fake.channel.assertQueue.mockImplementationOnce(() =>
+      new Promise((resolve) => setTimeout(() => resolve({}), 10))
+    );
 
-    await expect(publishSubmissionMessage({ submissionId: "full" })).rejects.toMatchObject({
-      status: 503,
-      retryAfter: 60,
-      message: "Service Overloaded: Too many pending submissions"
-    });
-    expect(fake.channel.sendToQueue).not.toHaveBeenCalled();
+    await Promise.all([
+      publishSubmissionMessage({ submissionId: "concurrent-1" }),
+      publishSubmissionMessage({ submissionId: "concurrent-2" })
+    ]);
+
+    expect(fake.channel.assertExchange).toHaveBeenCalledOnce();
+    expect(fake.channel.assertQueue.mock.calls.filter(([queue]) => queue === "submission_dead_letters")).toHaveLength(1);
+    expect(fake.channel.assertQueue.mock.calls.filter(([queue]) => queue === "submission_queue")).toHaveLength(1);
+    expect(fake.channel.sendToQueue).toHaveBeenCalledTimes(2);
   });
 
-  it("maps a broker negative confirm to overload backpressure", async () => {
+  it("maps the broker's reject-publish negative confirm to overload", async () => {
     fake.channel = makeChannel({ confirmError: new Error("message nacked") });
 
-    await expect(publishSubmissionMessage({ submissionId: "nacked" })).rejects.toMatchObject({
+    await expect(publishSubmissionMessage({ submissionId: "at-capacity" })).rejects.toMatchObject({
       status: 503,
       retryAfter: 60,
       message: "Service Overloaded: Too many pending submissions"
     });
     expect(fake.channel.sendToQueue).toHaveBeenCalledOnce();
+  });
+
+  it("retries a failed queue declaration on the next publish", async () => {
+    fake.channel = makeChannel({ assertError: new Error("temporary declaration failure") });
+    await expect(publishSubmissionMessage({ submissionId: "first" })).rejects.toMatchObject({ status: 503 });
+    await expect(publishSubmissionMessage({ submissionId: "second" })).resolves.toEqual(expect.objectContaining({
+      publisherConfirmMs: expect.any(Number)
+    }));
+    expect(fake.channel.assertQueue.mock.calls.filter(([queue]) => queue === "submission_queue")).toHaveLength(2);
   });
 
   it("maps broker initialization failure to a retryable unavailable response", async () => {

@@ -7,13 +7,56 @@ export const INTERACTIVE_QUEUE_NAME = "submission_queue_fast";
 const DLX_NAME = "submission_dlx";
 const DLQ_NAME = "submission_dead_letters";
 
-const MAX_QUEUE_DEPTH = 5000;
-
 // How long to wait for the broker to confirm a publish before treating it as failed.
 const PUBLISH_CONFIRM_TIMEOUT_MS = 10_000;
 
-// Channels on which the dead-letter exchange and queue are already declared.
-const dlxDeclared = new WeakSet();
+// Share the initial DLX/DLQ declaration across concurrent publishers on a channel.
+const topologyDeclarations = new WeakMap();
+// assertQueue is an AMQP request/response RPC. amqplib serializes those RPCs on a channel;
+// issuing one for every student made concurrent submissions wait behind thousands of
+// identical declarations. Cache the in-flight/successful declaration per channel and queue.
+const queueDeclarations = new WeakMap();
+
+function ensureTopologyDeclared(channel) {
+  let declaration = topologyDeclarations.get(channel);
+  if (!declaration) {
+    declaration = Promise.resolve()
+      .then(async () => {
+        await channel.assertExchange(DLX_NAME, "direct", { durable: true });
+        await channel.assertQueue(DLQ_NAME, { durable: true });
+        await channel.bindQueue(DLQ_NAME, DLX_NAME, "");
+      })
+      .catch((err) => {
+        if (topologyDeclarations.get(channel) === declaration) topologyDeclarations.delete(channel);
+        throw err;
+      });
+    topologyDeclarations.set(channel, declaration);
+  }
+  return declaration;
+}
+
+function ensureQueueDeclared(channel, queue) {
+  let declared = queueDeclarations.get(channel);
+  if (!declared) {
+    declared = new Map();
+    queueDeclarations.set(channel, declared);
+  }
+
+  let declaration = declared.get(queue);
+  if (!declaration) {
+    declaration = Promise.resolve()
+      .then(() => channel.assertQueue(queue, {
+        durable: true,
+        arguments: { "x-dead-letter-exchange": DLX_NAME }
+      }))
+      .catch((err) => {
+        if (declared.get(queue) === declaration) declared.delete(queue);
+        throw err;
+      });
+    declared.set(queue, declaration);
+  }
+  return declaration;
+}
 
 // Publishes on the shared confirm channel and resolves only once RabbitMQ has the message
 // (JUDGE_FIX_PLAN R7). Any failure is a 503, and callers mark the row Error and refund.
@@ -23,31 +66,17 @@ export async function publishSubmissionMessage(messageBody, { queue = BULK_QUEUE
     const channel = await initRabbit();
     const rabbitInitMs = performance.now() - started;
 
-    let topologyMs = 0;
-    if (!dlxDeclared.has(channel)) {
-      started = performance.now();
-      await channel.assertExchange(DLX_NAME, "direct", { durable: true });
-      await channel.assertQueue(DLQ_NAME, { durable: true });
-      await channel.bindQueue(DLQ_NAME, DLX_NAME, "");
-      topologyMs = performance.now() - started;
-      dlxDeclared.add(channel);
-    }
+    started = performance.now();
+    await ensureTopologyDeclared(channel);
+    const topologyMs = performance.now() - started;
 
     started = performance.now();
-    const q = await channel.assertQueue(queue, {
-      durable: true,
-      arguments: {
-        "x-dead-letter-exchange": DLX_NAME
-      }
-    });
+    await ensureQueueDeclared(channel, queue);
     const queueAssertMs = performance.now() - started;
 
-    // Early backpressure response. The RabbitMQ max-length policy is the authoritative
-    // cross-process bound; this snapshot alone is not atomic with the publish.
-    if (q.messageCount >= MAX_QUEUE_DEPTH) {
-      throw queueCapacityError();
-    }
-
+    // RabbitMQ's max-length=5000 / reject-publish policy is the authoritative bound. Its
+    // negative publisher-confirm response below reports overload. Avoid a per-message
+    // queue-depth RPC: it is non-atomic with publishing and serialized on this channel.
     started = performance.now();
     await sendConfirmed(channel, queue, Buffer.from(JSON.stringify({ ...messageBody, queuedAtUnixMs: Date.now() })), { persistent: true });
     const publisherConfirmMs = performance.now() - started;
