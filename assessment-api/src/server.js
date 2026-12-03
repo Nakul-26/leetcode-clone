@@ -8,6 +8,11 @@ import { attachSignaling } from "./realtime/signaling.js";
 import { startStuckSubmissionReaper } from "./services/stuckSubmissions.service.js";
 import { startSubmissionEvents } from "./services/submissionEvents.service.js";
 
+// Nginx recorded upstream TCP-connect timeouts during the 5,000/min testing run,
+// and the API container's TcpExtListenOverflows/ListenDrops counters were nonzero.
+// Linux caps this value at net.core.somaxconn (4,096 in the current API container).
+const HTTP_LISTEN_BACKLOG = 4096;
+
 async function startServer() {
   try {
     await connectDB();
@@ -25,7 +30,7 @@ async function startServer() {
     const httpServer = http.createServer(app);
     attachSignaling(httpServer);
 
-    httpServer.listen(env.PORT, () => {
+    httpServer.listen({ port: env.PORT, backlog: HTTP_LISTEN_BACKLOG }, () => {
       console.log(`🚀 Server running on port ${env.PORT}`);
     });
   } catch (err) {
