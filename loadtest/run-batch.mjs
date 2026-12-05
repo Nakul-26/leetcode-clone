@@ -151,6 +151,22 @@ function release(sem) {
 
 function sourceFor(lang, tag) { return PROGRAMS[lang].src(tag); }
 
+function summarizeRequestError(error) {
+  const cause = error?.cause;
+  return {
+    error: String(error?.message || error).slice(0, 400),
+    name: error?.name || null,
+    code: error?.code || cause?.code || null,
+    ...(cause ? {
+      cause: {
+        name: cause.name || null,
+        code: cause.code || null,
+        message: String(cause.message || cause).slice(0, 300)
+      }
+    } : {})
+  };
+}
+
 async function runStudent(index, scheduledAt, sem) {
   await sleep(Math.max(0, scheduledAt - Date.now()));
   await acquire(sem);
@@ -251,7 +267,7 @@ async function runStudent(index, scheduledAt, sem) {
       ok: false, failureKind, stage, failedCases: 0, unverifiedCases: config.cases, pollRequests,
       postMeta, pollMeta, pollRequestMs, pollServerTiming, failedRequest: error.requestMeta,
       ...(tokens.length ? { tokens } : {}),
-      errors: [{ error: String(error.message || error).slice(0, 400) }]
+      errors: [summarizeRequestError(error)]
     };
   } finally {
     release(sem);
