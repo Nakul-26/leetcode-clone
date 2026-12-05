@@ -264,6 +264,13 @@ That deploy4-only diagnostic led to the aggregate testing CPU budget and API pre
 - During the 900/min step, testing-slice CPU averaged 5.48/7.79 cores against the 6/8 quotas; CPU PSI `some avg10` peaked at 33.09%/36.61%, `full` stayed zero, and available memory stayed above 7.52/10.26 GiB. Judges ended healthy, queues drained, and temporary sampler files were removed.
 - Raw client JSON, judge snapshots, host telemetry, and the report are in `loadtest/results/java-capacity-20261205/`.
 
+#### Historical-style Java x80 comparison (2026-12-05)
+
+- Repeated the 2026-11-28 Java benchmark shape: the single-submission `wait=true` endpoint, one stdin value per request, unique source per request, 80 closed-loop clients, and a 45-second window. Current throughput was 3,289/min (2,535/2,535 passed), versus 4,197/min historically: 21.6% lower. Current p50/p95 were 1,353/2,276ms, versus 978/1,785ms in the old run.
+- This resolves the earlier confusion: the ~600/min Java-only batch result counts unique programs with ten test cases each; it is not comparable to the old one-input request count. The same-shaped rerun gives the direct comparison above.
+- Current testing cgroups averaged 5.80/7.46 of 6/8 CPU cores during the sampled intervals; CPU PSI `some avg10` peaked at 55.01%/47.05%, `full` stayed zero, and available memory stayed above 7.66/10.39 GiB. The historical raw data does not record worker concurrency or cgroup quotas, so the measured 21.6% throughput gap cannot be attributed to a single setting.
+- Current raw result, host samples, judge snapshots, and detailed report are in `loadtest/results/java-x80-comparison-20261205/`; both judges remained healthy and queues were empty after the run.
+
 Next, prioritize idempotent POST acceptance and safe recovery for ambiguous POST transport failures, then repeat the 5,000/min reliability run. The measured execution rate is about 1,060 batches/min for this workload; queueing can absorb a burst, but not remove the 23 unaccepted POSTs. Production settings remain untouched.
 
 ## Exit criteria
