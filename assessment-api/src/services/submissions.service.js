@@ -1,8 +1,10 @@
 import * as submissionsRepo from "../repositories/submissions.repo.js";
+import mongoose from "mongoose";
 import * as problemsRepo from "../repositories/problems.repo.js";
 import * as attemptsRepo from "../repositories/assessmentAttempts.repo.js";
 import * as assessmentsRepo from "../repositories/assessments.repo.js";
-import { publishSubmissionMessage } from "./evaluation.service.js";
+import { publishSubmissionMessage, BULK_QUEUE_NAME } from "./evaluation.service.js";
+import { dispatchPendingSubmissionOutbox } from "./adhocExecution.service.js";
 import { watchSubmission } from "./submissionEvents.service.js";
 import { recalculateAttemptScore } from "./assessments.service.js";
 import { getCacheJSON, setCacheJSON } from "./cache.service.js";
@@ -13,6 +15,7 @@ import { admitApiClient } from "./apiClientQuota.service.js";
 import { explainJudgeResult } from "./diagnostics.service.js";
 import { canSeeProblem } from "./problemAccess.js";
 import { assertCodeSize } from "../utils/codeSize.js";
+import { stableSubmissionId } from "./idempotency.js";
 
 function validateSubmissionMessage(msg) {
   if (!msg || typeof msg !== "object") return false;
@@ -206,6 +209,7 @@ async function submitMcqAnswer({ problem, selectedOptions, ...rest }) {
   const isCorrect = isMcqSelectionCorrect(problem, selectedOptions);
   const submission = await submissionsRepo.create({
     ...baseSubmissionFields({ problem, ...rest }),
+    ...(rest.idempotencySubmissionId ? { _id: rest.idempotencySubmissionId, idempotencyHash: rest.idempotencyHash } : {}),
     selectedOptions,
     status: isCorrect ? "Success" : "Fail",
     score: isCorrect ? 100 : 0
@@ -232,6 +236,7 @@ async function submitSubjectiveAnswer({ problem, answerText, ...rest }) {
   // stays 0 and contributes nothing to the attempt total until then.
   const submission = await submissionsRepo.create({
     ...baseSubmissionFields({ problem, ...rest }),
+    ...(rest.idempotencySubmissionId ? { _id: rest.idempotencySubmissionId, idempotencyHash: rest.idempotencyHash } : {}),
     answerText,
     status: "PendingReview",
     score: 0
@@ -336,7 +341,7 @@ export function sanitizeSubmissionForStudent(submission, problem) {
   return normalized;
 }
 
-export async function submitSolution({ problemId, code, language, selectedOptions = null, answerText = null, userId, collegeId = null, role = null, assessmentId = null, attemptId = null, requestId = null, externalStudentId = null, externalAssessmentId = null, apiClientId = null, stopOnFirstFailure = false, onTiming }) {
+export async function submitSolution({ problemId, code, language, selectedOptions = null, answerText = null, userId, collegeId = null, role = null, assessmentId = null, attemptId = null, requestId = null, externalStudentId = null, externalAssessmentId = null, apiClientId = null, stopOnFirstFailure = false, idempotencyKey = null, idempotencyHash = null, onTiming }) {
   const totalStarted = performance.now();
   const timings = {};
   const measure = async (name, fn) => {
@@ -349,21 +354,45 @@ export async function submitSolution({ problemId, code, language, selectedOption
       onTiming?.(timings);
     }
   };
-  await measure("assessment_validation", () => validateAssessmentSubmission({ problemId, language, userId, assessmentId, attemptId }));
+  const idempotencyOwner = apiClientId ? `api:${apiClientId}` : `user:${userId}`;
+  const idempotencySubmissionId = idempotencyKey
+    ? stableSubmissionId(idempotencyOwner, idempotencyKey, 0)
+    : null;
+  let existingSubmission = null;
+  if (idempotencySubmissionId) {
+    existingSubmission = await submissionsRepo.findById(new mongoose.Types.ObjectId(idempotencySubmissionId));
+    if (existingSubmission) {
+      if (String(existingSubmission.userId) !== String(userId)
+        || String(existingSubmission.attemptId || "") !== String(attemptId || "")
+        || String(existingSubmission.apiClientId || "") !== String(apiClientId || "")
+        || existingSubmission.idempotencyHash !== idempotencyHash) {
+        throw new HttpError(409, "Idempotency key conflict", { msg: "Idempotency-Key was already used with a different request body." });
+      }
+      // Replaying a durable submission is safe even after the assessment timer closes.
+      if (existingSubmission.dispatchConfirmedAt || existingSubmission.dispatchPayload
+        || ["Success", "Fail", "Running", "PendingReview", "Graded"].includes(existingSubmission.status)) {
+        return { submission: existingSubmission };
+      }
+    }
+  }
+
+  if (!existingSubmission) {
+    await measure("assessment_validation", () => validateAssessmentSubmission({ problemId, language, userId, assessmentId, attemptId }));
+  }
 
   // Checked before any submission record is created so a rejected request never
   // leaves behind an orphan "Pending" submission that nothing will process. Student
   // limit first: a student hitting their own cap gets a specific, actionable message
   // instead of a confusing "your whole college is rate-limited" when it's really just
   // them submitting too fast.
-  const studentQuota = await measure("quota_check", () => checkStudentSubmissionQuota(userId));
+  const studentQuota = existingSubmission ? { allowed: true } : await measure("quota_check", () => checkStudentSubmissionQuota(userId));
   if (!studentQuota.allowed) {
     throw new HttpError(429, "Submission quota exceeded", {
       msg: `You've submitted too many times in a short period (${studentQuota.limit} per ${studentQuota.windowSeconds}s). Please wait a moment and try again.`
     });
   }
 
-  if (collegeId) {
+  if (collegeId && !existingSubmission) {
     const quota = await measure("college_quota_check", () => checkCollegeSubmissionQuota(collegeId));
     if (!quota.allowed) {
       throw new HttpError(429, "Submission quota exceeded", {
@@ -401,10 +430,10 @@ export async function submitSolution({ problemId, code, language, selectedOption
   // grading) entirely within assessment-api. See submitMcqAnswer/
   // submitSubjectiveAnswer above.
   if (problemType === "mcq") {
-    return submitMcqAnswer({ problem, selectedOptions, ...passthrough });
+    return submitMcqAnswer({ problem, selectedOptions, ...passthrough, idempotencySubmissionId, idempotencyHash });
   }
   if (problemType === "subjective") {
-    return submitSubjectiveAnswer({ problem, answerText, ...passthrough });
+    return submitSubjectiveAnswer({ problem, answerText, ...passthrough, idempotencySubmissionId, idempotencyHash });
   }
 
   if (typeof code !== "string" || !code.trim() || typeof language !== "string" || !language.trim()) {
@@ -417,7 +446,8 @@ export async function submitSolution({ problemId, code, language, selectedOption
   // for an MCQ answer or a request that failed validation. The units are handed back if the
   // submission then fails to enqueue.
   let admission = null;
-  if (apiClientId) {
+  let durablyAccepted = Boolean(existingSubmission);
+  if (apiClientId && !existingSubmission) {
     admission = await measure("client_admission", () => admitApiClient(apiClientId, 1));
     if (!admission.allowed) {
       const status = admission.code === "exceeds_rate_limit" ? 422 : 429;
@@ -428,6 +458,7 @@ export async function submitSolution({ problemId, code, language, selectedOption
   }
 
   const submissionData = {
+    ...(idempotencySubmissionId ? { _id: idempotencySubmissionId, idempotencyHash } : {}),
     problemId,
     code,
     language,
@@ -446,9 +477,11 @@ export async function submitSolution({ problemId, code, language, selectedOption
 
   let submission;
   try {
-    submission = await measure("submission_create", () => submissionsRepo.create(submissionData));
+    submission = existingSubmission || await measure("submission_create", () => submissionsRepo.create(submissionData));
 
-    await measure("attempt_event", () => logSubmitProblemEvent(attemptId, problem, submission));
+    if (!existingSubmission) {
+      await measure("attempt_event", () => logSubmitProblemEvent(attemptId, problem, submission));
+    }
 
     const messageBody = buildJudgeMessageBody({
       submissionId: submission._id.toString(),
@@ -471,12 +504,29 @@ export async function submitSolution({ problemId, code, language, selectedOption
       throw new HttpError(500, "Invalid submission message", { msg: "Internal server error: invalid submission message" });
     }
 
-    await measure("rabbit_publish_confirm", () => publishSubmissionMessage(messageBody));
+    submission.dispatchPayload = messageBody;
+    await submissionsRepo.updateById(submission._id, {
+      dispatchPayload: messageBody,
+      dispatchQueue: BULK_QUEUE_NAME,
+      dispatchConfirmedAt: undefined
+    });
+    durablyAccepted = true;
+    try {
+      const dispatched = await measure("rabbit_publish_confirm", () => dispatchPendingSubmissionOutbox({ limit: 1, onlyId: submission._id }));
+      if (dispatched.published > 0) {
+        submission.dispatchConfirmedAt = new Date();
+        submission.dispatchPayload = undefined;
+      }
+    } catch (publishError) {
+      // The Mongo row and message are durable; the outbox dispatcher will retry. A
+      // caller timeout can safely retry this same idempotency key and receive this ID.
+      console.warn(`Submission ${submission._id} saved; RabbitMQ dispatch deferred: ${publishError.message}`);
+    }
   } catch (err) {
-    await admission?.refund();
+    if (!durablyAccepted) await admission?.refund();
     // The row was created before the publish. If the message never reached the queue nothing
     // will ever process it, so leaving it Pending shows the user a spinner that never ends.
-    if (submission) {
+    if (submission && !submission.dispatchPayload && !submission.dispatchConfirmedAt) {
       await submissionsRepo.updateById(submission._id, { status: "Error", output: "Queue unavailable" }).catch(() => {});
     }
     throw err;

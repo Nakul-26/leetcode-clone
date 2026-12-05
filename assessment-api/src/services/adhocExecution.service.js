@@ -3,6 +3,7 @@ import Submission from "../../models/Submission.mjs";
 import { publishSubmissionMessage, BULK_QUEUE_NAME, INTERACTIVE_QUEUE_NAME } from "./evaluation.service.js";
 import { mapLanguageId, explainRawResult } from "./codeAssessShim.service.js";
 import { watchSubmission } from "./submissionEvents.service.js";
+import { stableSubmissionId } from "./idempotency.js";
 
 // Queue-backed execution for the GO Judge public API surface (plan Phases 2-3). A keyed
 // caller's request becomes an ordinary stdin submission with no expected output, so it gets
@@ -34,6 +35,11 @@ export const MAX_MEMORY_KB = 2048 * 1024;
 // cases at the back of the group through no fault of their own.
 const MAX_GROUP_WORST_CASE_SEC = 60;
 const DEFAULT_CASE_LIMIT_SEC = 10;
+
+function dispatchRetryDelayMs(attempt) {
+  const base = Math.min(60_000, 1000 * (2 ** Math.min(attempt, 6)));
+  return Math.floor(base * (0.75 + Math.random() * 0.5));
+}
 
 // Status ids of the GO Judge public API.
 export const API_STATUS = {
@@ -79,23 +85,12 @@ export function parseToken(token) {
 // ---------------------------------------------------------------------------
 // Enqueue
 // ---------------------------------------------------------------------------
-async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeLimitSec, memoryLimitKb, queue = INTERACTIVE_QUEUE_NAME, requestId, onGroupTiming }) {
+async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeLimitSec, memoryLimitKb, queue = INTERACTIVE_QUEUE_NAME, requestId, onGroupTiming, submissionId, idempotencyHash }) {
   const createStartedAt = Date.now();
-  const submission = await Submission.create({
-    kind: "adhoc",
-    code: sourceCode,
-    language,
-    userId: apiClient.serviceUserId,
-    collegeId: apiClient.collegeId,
-    apiClientId: apiClient._id,
-    status: "Pending",
-    expiresAt: new Date(Date.now() + ADHOC_TTL_MS)
-  });
-  const createMs = Date.now() - createStartedAt;
-
+  const id = String(submissionId || new mongoose.Types.ObjectId());
   const message = {
     schemaVersion: "v2",
-    submissionId: submission._id.toString(),
+    submissionId: id,
     kind: "adhoc",
     problemType: "stdin",
     language,
@@ -109,18 +104,72 @@ async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeL
   if (wallTimeLimitSec) message.timeLimitMs = Math.round(Math.min(wallTimeLimitSec, MAX_WALL_TIME_SEC) * 1000);
   if (memoryLimitKb) message.memoryLimitMb = Math.max(1, Math.round(Math.min(memoryLimitKb, MAX_MEMORY_KB) / 1024));
 
+  const fields = {
+    kind: "adhoc", code: sourceCode, language,
+    userId: apiClient.serviceUserId, collegeId: apiClient.collegeId,
+    apiClientId: apiClient._id, status: "Pending",
+    expiresAt: new Date(Date.now() + ADHOC_TTL_MS),
+    dispatchPayload: message, dispatchQueue: queue,
+    ...(idempotencyHash ? { idempotencyHash } : {})
+  };
+  let submission;
+  if (submissionId) {
+    try {
+      submission = await Submission.findOneAndUpdate(
+        { _id: id }, { $setOnInsert: { ...fields, _id: id } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      submission = await Submission.findById(id);
+      if (!submission) throw error;
+    }
+  } else {
+    submission = await Submission.create(fields);
+  }
+  if (idempotencyHash && submission.idempotencyHash !== idempotencyHash) {
+    const error = new Error("Idempotency-Key was already used with a different request body");
+    error.status = 409;
+    error.body = { msg: error.message };
+    throw error;
+  }
+  const createMs = Date.now() - createStartedAt;
+
+  // The original request was already confirmed by RabbitMQ. Return its existing token.
+  if (!submission.dispatchPayload || submission.dispatchConfirmedAt) return submission._id.toString();
+  const leaseUntil = new Date(Date.now() + 30_000);
+  const leased = await Submission.findOneAndUpdate({
+    _id: submission._id,
+    dispatchPayload: { $exists: true },
+    $and: [
+      { $or: [{ dispatchLeaseUntil: { $exists: false } }, { dispatchLeaseUntil: { $lte: new Date() } }] },
+      { $or: [{ dispatchNextAttemptAt: { $exists: false } }, { dispatchNextAttemptAt: { $lte: new Date() } }] }
+    ]
+  }, { $set: { dispatchLeaseUntil: leaseUntil } }, { new: true });
+  if (!leased) return submission._id.toString();
+
   const publishStartedAt = Date.now();
   try {
     const publishTimings = await publishSubmissionMessage(message, { queue });
+    await Submission.updateOne({ _id: submission._id, dispatchLeaseUntil: leaseUntil }, {
+      $set: { dispatchConfirmedAt: new Date() },
+      $unset: { dispatchPayload: 1, dispatchQueue: 1, dispatchLeaseUntil: 1, dispatchNextAttemptAt: 1, dispatchAttempts: 1 }
+    });
     onGroupTiming?.({
       submissionCreateMs: createMs,
       publishTotalMs: Date.now() - publishStartedAt,
       ...(publishTimings || {})
     });
   } catch (err) {
-    // Nothing will ever process this row, so don't leave it Pending.
-    await Submission.updateOne({ _id: submission._id }, { $set: { status: "Error", output: "Queue unavailable" } });
-    throw err;
+    // Mongo is the acceptance point. Keep the outbox payload so a transient broker
+    // outage or lost confirmation does not strand an accepted submission.
+    await Submission.updateOne({ _id: submission._id, dispatchLeaseUntil: leaseUntil }, {
+      $inc: { dispatchAttempts: 1 },
+      $set: { dispatchNextAttemptAt: new Date(Date.now() + dispatchRetryDelayMs((submission.dispatchAttempts || 0) + 1)) },
+      $unset: { dispatchLeaseUntil: 1 }
+    });
+    console.error(`Submission ${submission._id} saved; RabbitMQ dispatch deferred: ${err.message}`);
+    onGroupTiming?.({ submissionCreateMs: createMs, publishTotalMs: Date.now() - publishStartedAt });
   }
   const publishMs = Date.now() - publishStartedAt;
   if (requestId && (createMs >= 500 || publishMs >= 500)) {
@@ -144,7 +193,7 @@ export async function enqueueAdHoc({ apiClient, languageId, sourceCode, stdin, w
  * submission. Returns one entry per input item, in input order: `{ token }` or `{ error }`.
  * Order matters: callers match results to inputs by position.
  */
-export async function enqueueBatch({ apiClient, items, requestId, onGroupTiming }) {
+export async function enqueueBatch({ apiClient, items, requestId, onGroupTiming, idempotencyKey = null, idempotencyHash = null }) {
   const results = new Array(items.length);
   const groups = new Map();
 
@@ -170,7 +219,7 @@ export async function enqueueBatch({ apiClient, items, requestId, onGroupTiming 
 
   let firstFailure = null;
   let succeeded = 0;
-  for (const chunk of chunks) {
+  for (const [chunkIndex, chunk] of chunks.entries()) {
     try {
       const id = await enqueueGroup({
         apiClient,
@@ -181,6 +230,8 @@ export async function enqueueBatch({ apiClient, items, requestId, onGroupTiming 
         memoryLimitKb: chunk.item.memoryLimitKb,
         requestId,
         onGroupTiming,
+        submissionId: idempotencyKey ? stableSubmissionId(apiClient._id, idempotencyKey, chunkIndex) : undefined,
+        idempotencyHash,
         // Batch has no wait mode; callers poll tokens, so it can use the bulk queue
         // and leave the interactive workers free for callers waiting on one result.
         queue: BULK_QUEUE_NAME
@@ -190,6 +241,7 @@ export async function enqueueBatch({ apiClient, items, requestId, onGroupTiming 
         results[m.position] = { token: chunk.members.length === 1 ? id : `${id}.${i}` };
       });
     } catch (err) {
+      if (err.status === 409) throw err;
       firstFailure = firstFailure || err;
       chunk.members.forEach((m) => {
         results[m.position] = { error: "Queue unavailable, please retry" };
@@ -201,6 +253,56 @@ export async function enqueueBatch({ apiClient, items, requestId, onGroupTiming 
   // retry hint), not a 201 full of errors.
   if (chunks.length > 0 && succeeded === 0 && firstFailure) throw firstFailure;
   return results;
+}
+
+let outboxTimer = null;
+let outboxRunning = false;
+
+export async function dispatchPendingSubmissionOutbox({ limit = 8, now = new Date(), onlyId = null } = {}) {
+  const counts = { published: 0, deferred: 0 };
+  for (let i = 0; i < limit; i++) {
+    const leaseUntil = new Date(now.getTime() + 30_000);
+    const row = await Submission.findOneAndUpdate({
+      ...(onlyId ? { _id: onlyId } : {}),
+      status: "Pending",
+      dispatchPayload: { $exists: true },
+      $and: [
+        { $or: [{ dispatchLeaseUntil: { $exists: false } }, { dispatchLeaseUntil: { $lte: now } }] },
+        { $or: [{ dispatchNextAttemptAt: { $exists: false } }, { dispatchNextAttemptAt: { $lte: now } }] }
+      ]
+    }, { $set: { dispatchLeaseUntil: leaseUntil } }, { sort: { createdAt: 1 }, new: true }).lean();
+    if (!row) break;
+    try {
+      await publishSubmissionMessage(row.dispatchPayload, { queue: row.dispatchQueue || BULK_QUEUE_NAME });
+      await Submission.updateOne(
+        { _id: row._id, dispatchLeaseUntil: leaseUntil },
+        { $set: { dispatchConfirmedAt: new Date() }, $unset: { dispatchPayload: 1, dispatchQueue: 1, dispatchLeaseUntil: 1, dispatchNextAttemptAt: 1, dispatchAttempts: 1 } }
+      );
+      counts.published++;
+    } catch (error) {
+      await Submission.updateOne({ _id: row._id, dispatchLeaseUntil: leaseUntil }, {
+        $inc: { dispatchAttempts: 1 },
+        $set: { dispatchNextAttemptAt: new Date(now.getTime() + dispatchRetryDelayMs((row.dispatchAttempts || 0) + 1)) },
+        $unset: { dispatchLeaseUntil: 1 }
+      });
+      console.warn(`Submission outbox dispatch deferred for ${row._id}: ${error.message}`);
+      counts.deferred++;
+      break;
+    }
+  }
+  return counts;
+}
+
+export function startSubmissionOutboxDispatcher() {
+  if (outboxTimer) return;
+  outboxTimer = setInterval(async () => {
+    if (outboxRunning) return;
+    outboxRunning = true;
+    try { await dispatchPendingSubmissionOutbox(); }
+    catch (error) { console.error("Submission outbox dispatcher failed:", error.message); }
+    finally { outboxRunning = false; }
+  }, 2000);
+  outboxTimer.unref();
 }
 
 // ---------------------------------------------------------------------------

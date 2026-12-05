@@ -4,6 +4,7 @@ import {
 } from "../services/adhocExecution.service.js";
 import { admitApiClient } from "../services/apiClientQuota.service.js";
 import { checkTestCases } from "../services/testCaseCheck.service.js";
+import { hasBatchReplay, readIdempotencyKey, requestFingerprint } from "../services/idempotency.js";
 
 function b64decode(s) {
   if (!s) return "";
@@ -163,10 +164,28 @@ export async function submitBatch(req, res) {
   const valid = prepared.filter((p) => !p.invalid);
   const preparationMs = performance.now() - preparationStartedAt;
 
+  let idempotencyKey;
+  try { idempotencyKey = readIdempotencyKey(req); }
+  catch (err) { return res.status(err.status || 400).json({ error: err.message }); }
+  const idempotencyHash = idempotencyKey
+    ? requestFingerprint({ base64, submissions: prepared })
+    : null;
+  let replay = false;
+  if (idempotencyKey && valid.length) {
+    replay = await hasBatchReplay({
+      apiClientId: req.apiClient._id,
+      key: idempotencyKey,
+      fingerprint: idempotencyHash,
+      maxJobs: valid.length
+    });
+  }
+
   // The whole batch is admitted or refused together, in test cases. Admitting part of it would
   // leave the caller to work out which items ran.
   const admissionStartedAt = Date.now();
-  const admission = await admitApiClient(req.apiClient, valid.length);
+  const admission = replay
+    ? { allowed: true, refund: async () => {} }
+    : await admitApiClient(req.apiClient, valid.length);
   const admissionMs = Date.now() - admissionStartedAt;
   if (!admission.allowed) return sendQuotaDenied(res, admission);
 
@@ -185,6 +204,8 @@ export async function submitBatch(req, res) {
       apiClient: req.apiClient,
       items: valid,
       requestId: req.id,
+      idempotencyKey,
+      idempotencyHash,
       onGroupTiming(timing) {
         for (const key of Object.keys(enqueueStages)) enqueueStages[key] += timing[key] || 0;
       }

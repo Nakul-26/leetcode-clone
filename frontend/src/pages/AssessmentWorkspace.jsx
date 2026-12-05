@@ -23,6 +23,31 @@ function loadDraft(attemptId) {
   }
 }
 
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+function newSubmissionKey() {
+  return window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+async function postSubmissionWithRetry(payload, idempotencyKey) {
+  let lastError;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      return await api.post('/api/v1/submissions', payload, {
+        headers: { 'Idempotency-Key': idempotencyKey }
+      });
+    } catch (err) {
+      lastError = err;
+      const status = err.response?.status;
+      const retryable = !status || [408, 425, 429, 500, 502, 503, 504].includes(status);
+      if (!retryable || attempt === 5) throw err;
+      const retryAfter = Number(err.response?.headers?.['retry-after']);
+      const backoff = Math.min(5000, 300 * (2 ** attempt));
+      await sleep(retryAfter > 0 ? Math.min(10000, retryAfter * 1000) : Math.floor(backoff * (0.5 + Math.random())));
+    }
+  }
+  throw lastError;
+}
+
 // Computes remaining seconds against a server-derived endTimeMs using a monotonic
 // performance.now() delta rather than repeatedly sampling Date.now(). Date.now() is only
 // read once, to establish the anchor at the very start of the session (attemptStartAnchor
@@ -53,6 +78,7 @@ const AssessmentWorkspace = () => {
   const [subjectiveAnswerMap, setSubjectiveAnswerMap] = useState({}); // problemId -> free-text answer
   const [submissionMap, setSubmissionMap] = useState({}); // problemId -> submission object
   const statusWaitRefs = useRef({}); // problemId -> one cancellable long-poll request
+  const recoveryStartedRef = useRef(new Set());
   const finishStartedRef = useRef(false);
   const timeAnchorRef = useRef(null); // { wallNow0, perfNow0 } - set once, see computeRemainingSeconds
 
@@ -501,6 +527,7 @@ const AssessmentWorkspace = () => {
     const controller = new AbortController();
     statusWaitRefs.current[problemId] = controller;
     let retryMs = 500;
+    let consecutiveFailures = 0;
     const waitBeforeRetry = (ms) => new Promise(resolve => {
       let timer;
       const finish = () => {
@@ -523,13 +550,29 @@ const AssessmentWorkspace = () => {
           if (controller.signal.aborted) return;
           const submission = res.data;
           setSubmissionMap(prev => ({ ...prev, [problemId]: submission }));
-          if (['Success', 'Fail', 'Error'].includes(submission.status)) return;
+          consecutiveFailures = 0;
+          if (['Success', 'Fail', 'Error', 'PendingReview', 'Graded'].includes(submission.status)) {
+            localStorage.removeItem(`submission-retry:${attemptId}:${problemId}`);
+            return;
+          }
           retryMs = 500;
         } catch (err) {
           if (controller.signal.aborted) return;
           const status = err.response?.status;
           if (status && status >= 400 && status < 500) {
             console.error(err);
+            setSubmissionMap(prev => ({
+              ...prev,
+              [problemId]: { _id: submissionId, status: 'Needs retry', error: 'The saved result could not be read yet. Retry checking or contact the assessment team.' }
+            }));
+            return;
+          }
+          consecutiveFailures++;
+          if (consecutiveFailures >= 12) {
+            setSubmissionMap(prev => ({
+              ...prev,
+              [problemId]: { _id: submissionId, status: 'Needs retry', error: 'Still saved. Reconnect or press Submit to resume checking this result.' }
+            }));
             return;
           }
           console.error('Submission status request failed; retrying safely:', err);
@@ -541,6 +584,20 @@ const AssessmentWorkspace = () => {
       if (statusWaitRefs.current[problemId] === controller) delete statusWaitRefs.current[problemId];
     }
   };
+
+  useEffect(() => {
+    if (!attemptId || !problems.length || !attemptActive) return;
+    for (const problem of problems) {
+      const storageKey = `submission-retry:${attemptId}:${problem._id}`;
+      let pending;
+      try { pending = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch { pending = null; }
+      const recoveryId = pending?.submissionId;
+      if (!recoveryId || recoveryStartedRef.current.has(problem._id)) continue;
+      recoveryStartedRef.current.add(problem._id);
+      setSubmissionMap(prev => ({ ...prev, [problem._id]: { _id: recoveryId, status: 'Reconnecting' } }));
+      void checkStatus(recoveryId, problem._id);
+    }
+  }, [attemptId, attemptActive, problems]);
 
   const [isRunning, setIsRunning] = useState(false);
   const [runResultMap, setRunResultMap] = useState({});
@@ -621,11 +678,28 @@ const AssessmentWorkspace = () => {
 
     try {
       setSubmissionMap(prev => ({ ...prev, [problemId]: { status: 'Submitting...' } }));
-      const res = await api.post('/api/v1/submissions', payload);
+      const retryStorageKey = `submission-retry:${attemptId}:${problemId}`;
+      const fingerprint = JSON.stringify(payload);
+      let pending;
+      try { pending = JSON.parse(localStorage.getItem(retryStorageKey) || 'null'); } catch { pending = null; }
+      if (!pending || pending.fingerprint !== fingerprint) {
+        pending = { key: newSubmissionKey(), fingerprint };
+        localStorage.setItem(retryStorageKey, JSON.stringify(pending));
+      }
+      if (pending.submissionId) {
+        setSubmissionMap(prev => ({ ...prev, [problemId]: { _id: pending.submissionId, status: 'Reconnecting' } }));
+        void checkStatus(pending.submissionId, problemId);
+        return;
+      }
+      const res = await postSubmissionWithRetry(payload, pending.key);
       const newSubmission = res.data;
+      try { localStorage.setItem(retryStorageKey, JSON.stringify({ ...pending, submissionId: newSubmission._id })); } catch { /* the server remains authoritative */ }
+      recoveryStartedRef.current.add(problemId);
       setSubmissionMap(prev => ({ ...prev, [problemId]: newSubmission }));
       if (isCodingProblem(currentProblem)) {
         void checkStatus(newSubmission._id, problemId);
+      } else {
+        localStorage.removeItem(retryStorageKey);
       }
     } catch (err) {
       console.error(err);
@@ -633,7 +707,7 @@ const AssessmentWorkspace = () => {
         ...prev,
         [problemId]: {
           status: 'Error',
-          error: err.response?.data?.msg || 'Submission failed'
+          error: err.response?.data?.msg || 'Connection failed. Submit again to safely recover this same submission.'
         }
       }));
     }
@@ -663,7 +737,7 @@ const AssessmentWorkspace = () => {
   if (!currentProblem) return <div className="container">No problems found.</div>;
 
   const currentSubmission = submissionMap[currentProblem._id];
-  const isJudging = currentSubmission && ['Submitting...', 'Pending', 'Running'].includes(currentSubmission.status);
+  const isJudging = currentSubmission && ['Submitting...', 'Pending', 'Running', 'Reconnecting'].includes(currentSubmission.status);
   const currentRunResult = runResultMap[currentProblem._id];
 
   const currentTestCases = testCasesMap[currentProblem._id] || ['[]'];

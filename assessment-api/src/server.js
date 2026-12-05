@@ -7,6 +7,7 @@ import { env } from "./config/env.js";
 import { attachSignaling } from "./realtime/signaling.js";
 import { startStuckSubmissionReaper } from "./services/stuckSubmissions.service.js";
 import { startSubmissionEvents } from "./services/submissionEvents.service.js";
+import { startSubmissionOutboxDispatcher } from "./services/adhocExecution.service.js";
 
 // Nginx recorded upstream TCP-connect timeouts during the 5,000/min testing run,
 // and the API container's TcpExtListenOverflows/ListenDrops counters were nonzero.
@@ -21,6 +22,7 @@ async function startServer() {
 
     // Re-queues or fails submissions whose judge message was lost (JUDGE_FIX_PLAN R8).
     startStuckSubmissionReaper();
+    startSubmissionOutboxDispatcher();
 
     // Wakes wait=true callers when the judge finishes a submission (JUDGE_FIX_PLAN T6).
     await startSubmissionEvents();

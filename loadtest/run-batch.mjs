@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
 import { parseNginxByteCount, parseNginxDurationMs } from "./proxy-timing.mjs";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -112,6 +113,7 @@ async function fetchJson(url, init, deadline) {
     cfRay: response.headers.get("cf-ray"),
     via: response.headers.get("via"),
     requestId: response.headers.get("x-request-id"),
+    retryAfter: response.headers.get("retry-after"),
     serverTiming: response.headers.get("server-timing"),
     proxyTiming: {
       requestMs: parseNginxDurationMs(response.headers.get("x-assessment-proxy-request-time")),
@@ -137,6 +139,35 @@ async function fetchJson(url, init, deadline) {
     throw error;
   }
   return { body, meta };
+}
+
+async function fetchJsonWithRetry(url, init, deadline, maxAttempts = 6) {
+  let retries = 0;
+  for (;;) {
+    try {
+      return { ...(await fetchJson(url, init, deadline)), retries };
+    } catch (error) {
+      const status = error.httpStatus;
+      const retryable = !status || [408, 425, 429, 500, 502, 503, 504].includes(status);
+      const method = (init.method || "GET").toUpperCase();
+      const keyedPost = method !== "POST" || Boolean(init.headers?.["Idempotency-Key"]);
+      if (!retryable || !keyedPost || retries >= maxAttempts - 1 || Date.now() >= deadline) {
+        error.retryCount = retries;
+        throw error;
+      }
+      const retryAfter = Number(error.requestMeta?.retryAfter);
+      const backoff = Math.min(5000, 250 * (2 ** retries));
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(10_000, retryAfter * 1000)
+        : Math.floor(backoff * (0.5 + Math.random()));
+      if (Date.now() + delay >= deadline) {
+        error.retryCount = retries;
+        throw error;
+      }
+      retries++;
+      await sleep(delay);
+    }
+  }
 }
 
 async function acquire(sem) {
@@ -191,12 +222,16 @@ async function runStudent(index, scheduledAt, sem) {
   let stage = "post";
   let tokens = [];
   let postMeta = null;
+  let postRetries = 0;
+  let pollRetries = 0;
+  const idempotencyKey = randomUUID();
 
   try {
     const postStart = Date.now();
-    const postResult = await fetchJson(`${BASE}/submissions/batch?base64_encoded=true`, {
-      method: "POST", headers: HEADERS, body: JSON.stringify({ submissions })
+    const postResult = await fetchJsonWithRetry(`${BASE}/submissions/batch?base64_encoded=true`, {
+      method: "POST", headers: { ...HEADERS, "Idempotency-Key": idempotencyKey }, body: JSON.stringify({ submissions })
     }, deadline);
+    postRetries = postResult.retries;
     postMeta = postResult.meta;
     postMs = postResult.meta.requestMs;
     const created = postResult.body;
@@ -216,9 +251,10 @@ async function runStudent(index, scheduledAt, sem) {
       }
       const waitQuery = config.waitMs > 0 ? `&wait_ms=${config.waitMs}` : "";
       pollRequests++;
-      const pollResult = await fetchJson(`${BASE}/submissions/batch?tokens=${tokens.join(",")}${waitQuery}`, {
+      const pollResult = await fetchJsonWithRetry(`${BASE}/submissions/batch?tokens=${tokens.join(",")}${waitQuery}`, {
         method: "GET", headers: HEADERS
       }, deadline);
+      pollRetries += pollResult.retries;
       pollMeta.push(pollResult.meta);
       pollRequestMs.push(pollResult.meta.requestMs);
       pollServerTiming.push(pollResult.meta.serverTiming);
@@ -245,9 +281,12 @@ async function runStudent(index, scheduledAt, sem) {
       endToEndMs: finishedAt - scheduledAt, cases: config.cases,
       postMeta, pollMeta, pollRequestMs, pollServerTiming, ok: bad.length === 0, failureKind: bad.length ? "verdict" : undefined,
       failedCases: bad.length, unverifiedCases: 0, pollRequests,
+      postRetries, pollRetries,
       ...(bad.length ? { errors: bad.slice(0, 3) } : {})
     };
   } catch (error) {
+    if (stage === "post") postRetries = error.retryCount || 0;
+    if (stage === "poll") pollRetries += error.retryCount || 0;
     if (stage === "post" && error.requestMeta) {
       postMeta = error.requestMeta;
       postMs = error.requestMeta.requestMs;
@@ -265,6 +304,7 @@ async function runStudent(index, scheduledAt, sem) {
       startDelayMs: actualStart - scheduledAt, postMs, completionMs: finishedAt - actualStart,
       endToEndMs: finishedAt - scheduledAt, cases: config.cases,
       ok: false, failureKind, stage, failedCases: 0, unverifiedCases: config.cases, pollRequests,
+      postRetries, pollRetries, idempotencyKey,
       postMeta, pollMeta, pollRequestMs, pollServerTiming, failedRequest: error.requestMeta,
       ...(tokens.length ? { tokens } : {}),
       errors: [summarizeRequestError(error)]
@@ -367,6 +407,8 @@ const summary = {
   judgeAndPollP95Ms: pct(latency("completionMs"), 0.95),
   startDelayP95Ms: pct(latency("startDelayMs"), 0.95),
   pollRequests: results.reduce((sum, result) => sum + result.pollRequests, 0),
+  postRetries: results.reduce((sum, result) => sum + (result.postRetries || 0), 0),
+  pollRetries: results.reduce((sum, result) => sum + (result.pollRetries || 0), 0),
   pollRequestP50Ms: pollRequestLatencies.length ? pollRequestLatencies[Math.floor(0.5 * pollRequestLatencies.length)] : null,
   pollRequestP95Ms: p95(pollRequestLatencies),
   // These are per-POST application spans, independent of client/proxy time.

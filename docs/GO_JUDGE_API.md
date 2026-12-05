@@ -165,6 +165,14 @@ Measured on GO Judge itself with six test cases and identical results:
 - Tokens of items that ran together look like `<id>.0`, `<id>.1`. Treat tokens as opaque strings.
 - A batch does **not** support `wait`. Poll for it.
 - Admitted or refused as a whole against your quota, in test cases.
+- Send an `Idempotency-Key` header (a client-generated UUID is recommended) and reuse it
+  unchanged for every retry of the same batch. The key is scoped to the API client. A retry
+  with the same body returns the same tokens and does not consume quota again; reusing the key
+  with a different body returns `409`. Keep the key with the pending request until tokens have
+  been received. Ad-hoc submission records expire after 24 hours.
+- The API saves each accepted job and its RabbitMQ dispatch payload in MongoDB before replying.
+  If RabbitMQ is temporarily unavailable, the response still includes its token and a bounded
+  background dispatcher retries delivery. The result remains pollable by that token.
 
 ### Poll or wait for a completion
 
@@ -571,11 +579,14 @@ console.log(await run(71, "print(int(input()) * 2)", "21\n"));
 
 ```js
 async function grade(languageId, source, cases) {            // cases: [{ input, expected }]
+  const idempotencyKey = crypto.randomUUID();
+  const body = JSON.stringify({
+    submissions: cases.map((c) => ({ language_id: languageId, source_code: b64(source), stdin: b64(c.input) })),
+  });
   const created = await api("/submissions/batch?base64_encoded=true", {
     method: "POST",
-    body: JSON.stringify({
-      submissions: cases.map((c) => ({ language_id: languageId, source_code: b64(source), stdin: b64(c.input) })),
-    }),
+    headers: { "Idempotency-Key": idempotencyKey },
+    body,
   });
   const tokens = created.map((c) => c.token);               // same order as `cases`
   if (created.some((c) => c.error)) throw new Error(created.find((c) => c.error).error);

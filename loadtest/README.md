@@ -86,3 +86,9 @@ require the corresponding API version to be deployed; older versions expose only
 - Programs are trivial (read a number, print twice it), so this measures judge overhead
   (queueing, containers, compile, start-up). Real submissions with many tests are heavier.
 - Don't point `full` at a server people are using for an exam.
+
+`run-batch.mjs` sends a fresh `Idempotency-Key` for every virtual student and reuses it across
+bounded POST retries. GET polls also retry transient network, 429, and 5xx failures with
+exponential backoff and jitter. The JSON summary reports recovered POST and poll retry counts;
+if retries are exhausted, the raw result retains the key and any tokens so the failure remains
+visible and can be recovered without inventing a new logical batch.

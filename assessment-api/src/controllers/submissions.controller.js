@@ -1,4 +1,5 @@
 import * as submissionsService from "../services/submissions.service.js";
+import { readIdempotencyKey, requestFingerprint } from "../services/idempotency.js";
 
 function setSubmissionTiming(res, timings) {
   const header = Object.entries(timings)
@@ -12,6 +13,9 @@ export async function submitSolution(req, res, next) {
   const { problemId, code, language, selectedOptions, answerText, assessmentId, attemptId } = req.body;
   const userId = req.user && req.user._id;
   let submissionTiming = {};
+  let idempotencyKey;
+  try { idempotencyKey = readIdempotencyKey(req); }
+  catch (err) { return res.status(err.status || 400).json({ msg: err.message }); }
 
   try {
     if (!userId) {
@@ -30,6 +34,8 @@ export async function submitSolution(req, res, next) {
       assessmentId,
       attemptId,
       requestId: req.id,
+      idempotencyKey,
+      idempotencyHash: idempotencyKey ? requestFingerprint(req.body || {}) : null,
       // Attribution when this came in through an external API key rather than the
       // frontend. Undefined for browser traffic and for legacy shared-secret callers.
       apiClientId: req.apiClient ? req.apiClient._id : undefined,

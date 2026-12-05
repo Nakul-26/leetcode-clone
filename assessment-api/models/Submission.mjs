@@ -112,8 +112,44 @@ const SubmissionSchema = new Schema({
     apiClientId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'ApiClient'
+    },
+    // Durable RabbitMQ outbox for stdin/API submissions. The payload is cleared only
+    // after a publisher confirm; a periodic dispatcher retries rows left behind by an
+    // API restart or a transient broker failure.
+    dispatchPayload: { type: Schema.Types.Mixed },
+    dispatchQueue: { type: String },
+    dispatchLeaseUntil: { type: Date },
+    dispatchConfirmedAt: { type: Date },
+    dispatchAttempts: { type: Number, default: 0 },
+    dispatchNextAttemptAt: { type: Date },
+    idempotencyHash: { type: String }
+}, {
+    timestamps: true,
+    toJSON: {
+        transform(_doc, ret) {
+            delete ret.dispatchPayload;
+            delete ret.dispatchQueue;
+            delete ret.dispatchLeaseUntil;
+            delete ret.dispatchConfirmedAt;
+            delete ret.dispatchAttempts;
+            delete ret.dispatchNextAttemptAt;
+            delete ret.idempotencyHash;
+            return ret;
+        }
+    },
+    toObject: {
+        transform(_doc, ret) {
+            delete ret.dispatchPayload;
+            delete ret.dispatchQueue;
+            delete ret.dispatchLeaseUntil;
+            delete ret.dispatchConfirmedAt;
+            delete ret.dispatchAttempts;
+            delete ret.dispatchNextAttemptAt;
+            delete ret.idempotencyHash;
+            return ret;
+        }
     }
-}, { timestamps: true });
+});
 
 // Optional: add an index for faster lookups by status
 SubmissionSchema.index({ status: 1 });

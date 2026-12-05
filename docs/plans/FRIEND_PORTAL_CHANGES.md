@@ -114,6 +114,14 @@ Things to check on the portal side:
 - **5.5** For a group, a compile error is reported on **every** item in it (status `6` with the
   same `compile_output`), since they share one source. A timeout or crash is reported only on the
   case that caused it.
+- **5.6** Generate a UUID for each logical batch and send it as `Idempotency-Key`. Persist that
+  key with the batch until the POST returns tokens. Retry transient POST/network failures with
+  the **same key and identical body**; the API returns the same tokens and rejects key reuse with
+  a different body (`409`).
+- **5.7** Retry transient GET failures with bounded exponential backoff and jitter. Keep the
+  tokens after a poll failure and resume polling them; never submit a new logical batch merely
+  because a result poll failed. After the retry limit, show the batch as unresolved and preserve
+  its key/tokens so the student or support staff can recover it.
 - **5.6** Usage is billed per test case, not per request.
 
 ## 5b. Per-client quotas and `429` (built)
