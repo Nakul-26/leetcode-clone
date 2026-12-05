@@ -125,7 +125,9 @@ async function enqueueGroup({ apiClient, language, sourceCode, stdins, wallTimeL
       if (!submission) throw error;
     }
   } else {
-    submission = await Submission.create(fields);
+    // The queued message already carries `id`; the row must use the same one or the
+    // judge's result lands on a row that does not exist and this one stays Pending.
+    submission = await Submission.create({ ...fields, _id: id });
   }
   if (idempotencyHash && submission.idempotencyHash !== idempotencyHash) {
     const error = new Error("Idempotency-Key was already used with a different request body");

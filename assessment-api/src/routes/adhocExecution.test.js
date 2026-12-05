@@ -14,6 +14,7 @@ import User from "../../models/User.mjs";
 import College from "../../models/College.mjs";
 import ApiClient from "../../models/ApiClient.mjs";
 import Submission from "../../models/Submission.mjs";
+import { dispatchPendingSubmissionOutbox } from "../services/adhocExecution.service.js";
 
 const b64 = (s) => Buffer.from(s).toString("base64");
 
@@ -110,11 +111,24 @@ describe("GO Judge shim: queue-backed path for keyed clients", () => {
     expect(theirs.status).toBe(404);
   });
 
-  it("a queue outage fails the request and does not strand a Pending row", async () => {
+  it("a queue outage keeps the accepted row in the outbox and the dispatcher publishes it later", async () => {
     publishSubmissionMessage.mockRejectedValueOnce(Object.assign(new Error("down"), { status: 503 }));
-    const res = await post(key);
-    expect(res.status).toBeGreaterThanOrEqual(500);
-    expect(await Submission.countDocuments({ status: "Pending" })).toBe(0);
+    const res = await post(key, "?base64_encoded=true");
+    expect(res.status).toBe(201);
+    const row = await Submission.findById(res.body.token).lean();
+    expect(row.status).toBe("Pending");
+    expect(row.dispatchPayload.submissionId).toBe(res.body.token);
+    expect(row.dispatchConfirmedAt).toBeUndefined();
+
+    // Past the retry backoff, the dispatcher sends the same message once the broker is back.
+    const later = new Date(Date.now() + 5 * 60_000);
+    expect(await dispatchPendingSubmissionOutbox({ now: later })).toEqual({ published: 1, deferred: 0 });
+    expect(publishSubmissionMessage).toHaveBeenCalledTimes(2);
+    expect(publishSubmissionMessage.mock.calls[1][0].submissionId).toBe(res.body.token);
+    const sent = await Submission.findById(res.body.token).lean();
+    expect(sent.dispatchPayload).toBeUndefined();
+    expect(sent.dispatchConfirmedAt).toBeInstanceOf(Date);
+    expect(await dispatchPendingSubmissionOutbox({ now: later })).toEqual({ published: 0, deferred: 0 });
   });
 
   it("legacy shared-secret callers still take the synchronous path", async () => {

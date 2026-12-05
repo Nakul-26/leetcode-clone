@@ -140,11 +140,14 @@ describe("Batch endpoint: same-source coalescing", () => {
     expect(publishSubmissionMessage).not.toHaveBeenCalled();
   });
 
-  it("fails the whole request, not a 201 of errors, when nothing could be queued", async () => {
+  it("accepts the batch during a queue outage and keeps it in the outbox for the dispatcher", async () => {
     publishSubmissionMessage.mockRejectedValue(Object.assign(new Error("down"), { status: 503 }));
     const res = await post(key, [item("1"), item("2")]);
-    expect(res.status).toBeGreaterThanOrEqual(500);
-    expect(await Submission.countDocuments({ status: "Pending" })).toBe(0);
+    expect(res.status).toBe(201);
+    const rows = await Submission.find({ status: "Pending" }).lean();
+    expect(rows).toHaveLength(1);
+    expect(res.body).toEqual([{ token: `${rows[0]._id}.0` }, { token: `${rows[0]._id}.1` }]);
+    expect(rows[0].dispatchPayload.submissionId).toBe(String(rows[0]._id));
   });
 
   describe("reading results back", () => {

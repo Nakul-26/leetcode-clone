@@ -198,7 +198,7 @@ describe("Per-API-client admission control (plan Phase 4)", () => {
       expect((await batch(6)).status).toBe(422); // larger than the limit: retrying is pointless
     });
 
-    it("does not charge for items it refused individually, or for a queue failure", async () => {
+    it("does not charge for items it refused individually; an outage-accepted item is charged", async () => {
       const { key, id } = await makeClient();
       await ApiClient.updateOne({ _id: id }, { rateLimitPerMin: 4 });
 
@@ -209,8 +209,9 @@ describe("Per-API-client admission control (plan Phase 4)", () => {
       expect(counterFor("apiclient_rate:")[0][1]).toBe(1);
 
       publishSubmissionMessage.mockRejectedValue(Object.assign(new Error("down"), { status: 503 }));
-      expect((await post(key, item("x"))).status).toBeGreaterThanOrEqual(500);
-      expect(counterFor("apiclient_rate:")[0][1]).toBe(1); // the failed enqueue was refunded
+      // Accepted into the durable outbox, so it will run and is charged.
+      expect((await post(key, item("x"))).status).toBe(201);
+      expect(counterFor("apiclient_rate:")[0][1]).toBe(2);
     });
 
     it("leaves shared-secret callers unmetered, as documented", async () => {
@@ -248,15 +249,16 @@ describe("Per-API-client admission control (plan Phase 4)", () => {
       expect(publishSubmissionMessage).toHaveBeenCalledTimes(1);
     });
 
-    it("returns the unit when the submission fails to enqueue", async () => {
+    it("keeps a submission accepted during a queue outage in the outbox, and charges it", async () => {
       const { id } = await makeClient();
       await ApiClient.updateOne({ _id: id }, { rateLimitPerMin: 1 });
       publishSubmissionMessage.mockRejectedValueOnce(Object.assign(new Error("down"), { status: 503 }));
-      await expect(submit(id)).rejects.toMatchObject({ status: 503 });
-      // The row created before the failed publish must not be left Pending forever.
-      expect(await Submission.countDocuments({ status: "Pending" })).toBe(0);
-      expect(await Submission.countDocuments({ status: "Error" })).toBe(1);
-      await expect(submit(id)).resolves.toHaveProperty("submission"); // the failed attempt was not charged
+      const { submission } = await submit(id);
+      // Not Error: the outbox dispatcher retries the publish, so the row stays Pending.
+      const row = await Submission.findById(submission._id).lean();
+      expect(row.status).toBe("Pending");
+      expect(row.dispatchPayload.submissionId).toBe(String(submission._id));
+      await expect(submit(id)).rejects.toMatchObject({ status: 429 }); // the accepted attempt was charged
     });
 
     it("does not meter traffic with no API client (the frontend)", async () => {
