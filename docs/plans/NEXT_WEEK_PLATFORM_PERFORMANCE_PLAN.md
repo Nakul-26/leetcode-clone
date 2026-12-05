@@ -256,6 +256,14 @@ That deploy4-only diagnostic led to the aggregate testing CPU budget and API pre
 - Successful POST request p95 was 859ms, publisher-confirm p95 164ms, and poll database-query p95 740ms. The 10-second event wait dominated normal poll request times. The 23 POST transport failures are the remaining acceptance problem; the 45 poll failures were recoverable because the submissions were already accepted.
 - Raw results, host samples, snapshots, read-only database aggregation, and GET-only recovery are in `loadtest/results/worker-capacity-20261205/`. Both remote sampler processes and their unique temporary directories were removed; both testing judges returned healthy and all RabbitMQ queues drained. Production remains untouched.
 
+#### Java-only execution capacity at 6/8 (2026-12-05)
+
+- A Java-only sweep at 500, 700, and 900 unique program submissions/min (10 stdin cases per program, 60-second arrival window) passed all 2,100 programs and 21,000 cases with no HTTP, transport, or verdict failures. Completed throughput was 490, 600, and 584 programs/min; p50/p95 latency was 1.44/1.72s, 5.54/9.95s, and 16.88/31.04s. The queue drained after every step.
+- The combined 6/8 judges therefore handled about 600 Java program submissions/min for this exact workload, or around 6,000 cases/min. Throughput flattened above 700 offered/min while queue depth and latency increased.
+- Java execution averaged 1.08–1.28s per ten-case program, versus 57–89ms compilation and 0.1–0.2ms compiler queue time. The compiler service processed all 2,100 compiles with zero fallbacks or outstanding requests. Execution, not compiler admission or queueing, is the limiting stage here.
+- During the 900/min step, testing-slice CPU averaged 5.48/7.79 cores against the 6/8 quotas; CPU PSI `some avg10` peaked at 33.09%/36.61%, `full` stayed zero, and available memory stayed above 7.52/10.26 GiB. Judges ended healthy, queues drained, and temporary sampler files were removed.
+- Raw client JSON, judge snapshots, host telemetry, and the report are in `loadtest/results/java-capacity-20261205/`.
+
 Next, prioritize idempotent POST acceptance and safe recovery for ambiguous POST transport failures, then repeat the 5,000/min reliability run. The measured execution rate is about 1,060 batches/min for this workload; queueing can absorb a burst, but not remove the 23 unaccepted POSTs. Production settings remain untouched.
 
 ## Exit criteria
