@@ -220,6 +220,14 @@ That deploy4-only diagnostic led to the aggregate testing CPU budget and API pre
 - During the captured host-sampling intervals, deploy2 CPU PSI `some avg10` peaked at 86.52%, available memory stayed at or above 6.37 GiB, and the testing slice used an average 5.45 CPU cores against its six-core quota. Deploy4 peaked at 85.87% CPU PSI, retained at least 9.90 GiB, and used an average 7.16 cores against its eight-core quota. Both slices recorded CPU throttling. The samplers began after the load ramp started, so these are sampled-window maxima/minima, not whole-run extrema.
 - Raw client results and host samples: `loadtest/results/aggregate-cgroup-20261205/2026-12-05T07-22-13-416Z-batch.json`, `deploy2-host.txt`, and `deploy4-host.txt`.
 
+#### Worker concurrency comparison: 6/8 vs 24/24 (2026-12-05)
+
+- With the host CPU quotas unchanged at 600%/800%, setting `JUDGE_WORKER_CONCURRENCY=6` on deploy2 and `=8` on deploy4 improved the matched 2,500/min mixed batch run: 2,500/2,500 batches and all 25,000 cases passed with zero HTTP, transport, or verdict failures. Duration fell from 187.2s to 144.0s, completed throughput rose from 801 to 1,042 batches/min (+30.1%), and result p50/p95 fell from 64.9/121.8s to 43.3/79.5s.
+- During the 6/8 run, the bulk queue peaked at 1,408 ready and 14 unacknowledged, then drained to zero. Sampled CPU PSI `some avg10` peaked at 29.71% on deploy2 and 27.05% on deploy4; `full` stayed at zero. Minimum available memory was 7.13/10.17 GiB. The testing slice averaged 5.55/7.54 CPU cores of the 6/8 quota. Both judges ended healthy with zero Java compiler fallbacks, outstanding compiles, and waiting admissions.
+- API POST `request_total` p95 was 14.7ms, publisher-confirm p95 7.9ms, and poll `submission_query` p95 9ms. By language, Python/C++/Java result p50/p95 was 42.5/79.0s, 43.2/79.4s, and 44.1/80.3s. Read-only database aggregation found 834/833/833 accepted rows, all successful. Recorded per-case sandbox CPU summed to 188.9s Python, 57.6s C++, and 1,103.9s Java; this includes runner overhead.
+- Judge `/stats` before/after snapshots provide per-language queue, acquire, prepare, compile, execute, result-store, and reset/release histograms. Their percentiles are fixed-bucket ranges. The previous 24/24 run did not save judge snapshots, so stage percentile changes against 24/24 cannot be reconstructed. Full 6/8 stage breakdown, raw results, snapshots, and host samples: `loadtest/results/worker-concurrency-20261205/worker-6-8/`.
+- This is a strong improvement over 24/24, but not proof of optimal worker count; 8/12 and 12/16 remain unmeasured.
+
 #### 5,000/min mixed burst under caps (2026-12-05)
 
 - A first attempt failed at the load client: it received only 8 POST responses, while Nginx logged 9 HTTP 201s. A read-only database query found 9 successful ad-hoc rows; all 90 corresponding case tokens were recovered by GET. No Nginx 502/504s appeared. The request error cause was not recorded, so the run was repeated once with transport error codes enabled.
@@ -229,7 +237,7 @@ That deploy4-only diagnostic led to the aggregate testing CPU budget and API pre
 - Client-observed result p50/p95 was 151.3/302.8s and completed throughput across the 365.6-second run was 807 batches/min. The p95 excludes the 65 batches recovered after the run. This confirms the CPU caps prevented neither API saturation nor all transport failures. The 5,000/min path now has two measured limits: judge throughput/queue time and API event-loop/Mongo checkout pressure from the poll volume. Tunnel origin-error counters did not rise.
 - Raw client results, GET recovery, Nginx/API logs, and sampled infrastructure data are in `loadtest/results/aggregate-cgroup-20261205/5000-diag/`; the first client-only attempt is in `loadtest/results/aggregate-cgroup-20261205/5000/`.
 
-Next, keep the 600%/800% host quotas fixed and compare 24/24 workers with 6/8 workers under the same 2,500/min, 60-second mixed workload. After isolating that scheduling effect, address the API saturation seen at 5,000/min before repeating the burst. Production settings remain unset.
+Next, test 8/12 workers at the same 2,500/min workload and fixed quotas to see whether throughput improves further; only test 12/16 if 8/12 helps. Then prioritize idempotent submission acceptance and safe POST recovery before repeating the 5,000/min burst. Production settings remain unset.
 
 ## Exit criteria
 
