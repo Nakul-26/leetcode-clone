@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -32,6 +33,7 @@ func main() {
 		IdleConnTimeout:     90 * time.Second,
 	}
 	g := newGuard(&url.URL{Scheme: "http", Host: "docker"}, transport)
+	g.sandboxCgroupParent = strings.TrimSpace(os.Getenv("JUDGE_SANDBOX_CGROUP_PARENT"))
 	if v := os.Getenv("GUARD_MAX_MEMORY_MB"); v != "" {
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
 			g.maxMemoryMb = n
@@ -43,7 +45,7 @@ func main() {
 		Handler:           g,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	slog.Info("docker-guard listening", "addr", listen, "socket", socket, "maxMemoryMb", g.maxMemoryMb)
+	slog.Info("docker-guard listening", "addr", listen, "socket", socket, "maxMemoryMb", g.maxMemoryMb, "sandboxCgroupParent", g.sandboxCgroupParent)
 	if err := srv.ListenAndServe(); err != nil {
 		slog.Error("docker-guard stopped", "error", err)
 		os.Exit(1)

@@ -333,6 +333,21 @@ func (s *Service) createContainer(ctx context.Context) (string, error) {
 	if inst := pool.Instance(); inst != "" {
 		labels[pool.InstanceLabelKey] = inst
 	}
+	hostConfig := &docker.HostConfig{
+		NetworkMode:    "none",
+		ReadonlyRootfs: true,
+		SecurityOpt:    []string{"no-new-privileges:true"},
+		CapDrop:        []string{"ALL"},
+		Memory:         mem,
+		MemorySwap:     mem,
+		CPUQuota:       int64(cpus) * 100000,
+		PidsLimit:      &pids,
+		Init:           true,
+		Tmpfs:          map[string]string{"/tmp": "rw,noexec,nosuid,nodev,size=256m,mode=1777"},
+	}
+	if parent := pool.SandboxCgroupParent(); parent != "" {
+		hostConfig.CgroupParent = parent
+	}
 	ct, err := s.cli.CreateContainer(docker.CreateContainerOptions{
 		Context: ctx,
 		Config: &docker.Config{
@@ -342,18 +357,7 @@ func (s *Service) createContainer(ctx context.Context) (string, error) {
 			User:       "root",
 			Labels:     labels,
 		},
-		HostConfig: &docker.HostConfig{
-			NetworkMode:    "none",
-			ReadonlyRootfs: true,
-			SecurityOpt:    []string{"no-new-privileges:true"},
-			CapDrop:        []string{"ALL"},
-			Memory:         mem,
-			MemorySwap:     mem,
-			CPUQuota:       int64(cpus) * 100000,
-			PidsLimit:      &pids,
-			Init:           true,
-			Tmpfs:          map[string]string{"/tmp": "rw,noexec,nosuid,nodev,size=256m,mode=1777"},
-		},
+		HostConfig: hostConfig,
 	})
 	if err != nil {
 		return "", fmt.Errorf("creating the compiler container: %w", err)

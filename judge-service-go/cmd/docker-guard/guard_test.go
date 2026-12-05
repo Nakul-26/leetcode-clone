@@ -218,6 +218,49 @@ func TestGuardRefusesHostAccessOnCreate(t *testing.T) {
 	}
 }
 
+func TestGuardEnforcesConfiguredSandboxCgroupParent(t *testing.T) {
+	const expected = "judge-testing-deploy2.slice"
+	newHostConfig := func(parent string) map[string]any {
+		t.Helper()
+		opts := sandboxOptions()
+		opts.HostConfig.CgroupParent = parent
+		data, err := json.Marshal(opts.HostConfig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var hostConfig map[string]any
+		if err := json.Unmarshal(data, &hostConfig); err != nil {
+			t.Fatal(err)
+		}
+		return hostConfig
+	}
+
+	t.Run("disabled allows the Docker default", func(t *testing.T) {
+		g := newGuard(&url.URL{Scheme: "http", Host: "docker"}, http.DefaultTransport)
+		if err := g.checkHostConfig(newHostConfig("")); err != nil {
+			t.Fatalf("default cgroup parent refused: %v", err)
+		}
+	})
+	t.Run("disabled refuses a caller-selected parent", func(t *testing.T) {
+		g := newGuard(&url.URL{Scheme: "http", Host: "docker"}, http.DefaultTransport)
+		if err := g.checkHostConfig(newHostConfig(expected)); err == nil {
+			t.Fatal("accepted a caller-selected cgroup parent while the feature is disabled")
+		}
+	})
+	t.Run("enabled requires the exact configured parent", func(t *testing.T) {
+		g := newGuard(&url.URL{Scheme: "http", Host: "docker"}, http.DefaultTransport)
+		g.sandboxCgroupParent = expected
+		if err := g.checkHostConfig(newHostConfig(expected)); err != nil {
+			t.Fatalf("configured cgroup parent refused: %v", err)
+		}
+		for _, parent := range []string{"", "judge-production.slice"} {
+			if err := g.checkHostConfig(newHostConfig(parent)); err == nil {
+				t.Errorf("accepted parent %q; want only %q", parent, expected)
+			}
+		}
+	})
+}
+
 func TestGuardRefusesOtherContainers(t *testing.T) {
 	cli, daemon, _ := setup(t)
 	for _, id := range []string{"mongo1", "fake1"} {

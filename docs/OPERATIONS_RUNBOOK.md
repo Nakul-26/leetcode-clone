@@ -149,6 +149,7 @@ Per-key limits are set on the key itself (`PATCH /api/admin/api-clients/:id`) an
 | `JUDGE_INSTANCE` | the Dokploy compose name (`COMPOSE_PROJECT_NAME`) | Labels this judge's sandboxes. A judge cleans up only its own, so two stacks' judges can share a server. Leave it unset unless two judges on one server have the same compose name |
 | `JUDGE_RPC_CONCURRENCY` | 16 | Run, reference checks and raw runs this judge takes at once from the `judge_rpc` queue |
 | `JUDGE_SANDBOX_RUNTIME` | empty (runc) | `runsc` runs submissions under gVisor. Install and register runsc in the host's Docker first, or every sandbox create fails |
+| `JUDGE_SANDBOX_CGROUP_PARENT` | empty (Docker default) | Optional exact systemd cgroup slice for the testing Go judge, its sandboxes, and resident Java compiler. The host must create the slice and apply its CPU quota first; the Docker guard only permits this exact parent for dynamic containers. Leave empty on production unless separately designed and approved |
 | `JUDGE_USER` | `judge` | The user submissions run as inside a sandbox. Must exist in the language images |
 | `GUARD_MAX_MEMORY_MB` | 4096 | Docker guard (`cmd/docker-guard`): largest memory limit a sandbox may be created or updated with. `GUARD_LISTEN` (`:2375`) and `GUARD_DOCKER_SOCKET` (`/var/run/docker.sock`) set where it listens and what it forwards to |
 | `SUBMISSION_QUEUE` | `submission_queue` | Name of the bulk queue (the fast queue is `<name>_fast`) |
@@ -157,6 +158,15 @@ Per-key limits are set on the key itself (`PATCH /api/admin/api-clients/:id`) an
 | `LOG_LEVEL` | | `debug`, `info`, ... |
 
 The judge's HTTP port has **no authentication**; the network boundary is the only control. Keep it off the public internet.
+
+`JUDGE_SANDBOX_CGROUP_PARENT` is an opt-in testing control for Linux hosts using systemd cgroup v2.
+Set it to a host-created slice name (for example, `judge-testing-deploy2.slice`) in the testing
+judge's Dokploy environment. Create that `.slice` on the host first and set its `CPUQuota` there;
+the same variable is passed to the Docker guard, which requires every sandbox and resident compiler
+container to use exactly that parent; Compose also places the judge process itself in the slice.
+An empty value keeps today's behavior. A judge restart removes
+and recreates that judge's old pooled sandboxes, so the new cgroup applies consistently. This does
+not alter production or unrelated cgroups unless those stacks are explicitly configured.
 
 ---
 
@@ -169,6 +179,7 @@ The judge's HTTP port has **no authentication**; the network boundary is the onl
 | One client's standing | `GET /api/admin/api-clients/:id/usage` | `usedThisMonth` vs `monthlyQuota` |
 | Tenant stats | `GET /api/admin/system-stats` (admin: own college; superadmin: all) | |
 | Judge pool and acquire-wait metrics | `GET :8081/stats` on the judge, internal only | Rising acquire wait is the scale-up signal |
+| API process pressure | `assessment-api` log entry `event=runtime_pressure` every 30s | Event-loop delay p50/p95/max and utilization; native Mongo and Mongoose pool checkout counts, failures, and wait-time histogram upper bounds |
 | Queues directly | RabbitMQ management UI (port 15672, where exposed), or `rabbitmqctl list_queues name messages consumers` | `submission_queue` and `submission_queue_fast` should each have 1 consumer per judge |
 
 A queue depth of `null` means "could not be read", which is **not** the same as empty. It usually means the

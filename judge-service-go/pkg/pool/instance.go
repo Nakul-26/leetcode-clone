@@ -18,6 +18,13 @@ func Instance() string {
 	return strings.TrimSpace(os.Getenv("JUDGE_INSTANCE"))
 }
 
+// SandboxCgroupParent returns the optional host-managed cgroup slice for this judge's
+// execution containers. The matching docker-guard must receive the same value and allows
+// only that exact parent. Empty preserves the host's default cgroup placement.
+func SandboxCgroupParent() string {
+	return strings.TrimSpace(os.Getenv("JUDGE_SANDBOX_CGROUP_PARENT"))
+}
+
 // OwnedByThisInstance reports whether a sandbox with these labels is this judge's to clean
 // up: it carries this instance's label, or no instance label at all (created by a judge from
 // before the label existed; removing those is what every judge did until now).

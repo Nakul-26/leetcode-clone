@@ -39,11 +39,12 @@ type guard struct {
 	upstream *http.Client // for the guard's own inspect calls
 	base     *url.URL
 
-	imageRE     *regexp.Regexp
-	labelKey    string
-	labelValue  string
-	maxMemoryMb int64
-	maxPids     int64
+	imageRE             *regexp.Regexp
+	labelKey            string
+	labelValue          string
+	sandboxCgroupParent string
+	maxMemoryMb         int64
+	maxPids             int64
 
 	mu         sync.Mutex
 	containers map[string]bool   // container reference -> is a judge sandbox
@@ -251,12 +252,21 @@ func (g *guard) checkHostConfig(hc map[string]any) error {
 		"ReadonlyRootfs": true, "SecurityOpt": true, "CapDrop": true, "CapAdd": true,
 		"NetworkMode": true, "Init": true, "AutoRemove": true, "OomScoreAdj": true,
 		"Runtime": true, "LogConfig": true, "RestartPolicy": true, "CgroupnsMode": true,
-		"ConsoleSize": true, // always sent by go-dockerclient; the TTY size
+		"ConsoleSize":  true, // always sent by go-dockerclient; the TTY size
+		"CgroupParent": true,
 	}
 	for k, v := range hc {
 		if !allowed[k] && !isZero(v) {
 			return fmt.Errorf("HostConfig.%s is not allowed", k)
 		}
+	}
+	parent, _ := hc["CgroupParent"].(string)
+	if g.sandboxCgroupParent == "" {
+		if parent != "" {
+			return errors.New("HostConfig.CgroupParent is not allowed when aggregate cgroup placement is disabled")
+		}
+	} else if parent != g.sandboxCgroupParent {
+		return fmt.Errorf("HostConfig.CgroupParent must equal the configured sandbox parent %q", g.sandboxCgroupParent)
 	}
 	if mode, _ := hc["NetworkMode"].(string); mode != "none" {
 		return fmt.Errorf("HostConfig.NetworkMode must be none, not %q", mode)

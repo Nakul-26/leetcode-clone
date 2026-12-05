@@ -38,6 +38,8 @@ services:
     restart: unless-stopped
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      JUDGE_SANDBOX_CGROUP_PARENT: ${JUDGE_SANDBOX_CGROUP_PARENT:-}
     networks:
       - judge-net
 
@@ -46,6 +48,7 @@ services:
       context: ./judge-service-go
       dockerfile: Dockerfile
     restart: unless-stopped
+    cgroup_parent: ${JUDGE_SANDBOX_CGROUP_PARENT:-}
     stop_grace_period: 2m
     volumes:
       - /tmp:/tmp
@@ -95,6 +98,7 @@ services:
       # (deploy2 runs two) keeps its sandboxes when this one starts. Defaults to the Compose
       # project name, which Dokploy makes unique per compose.
       JUDGE_INSTANCE: ${JUDGE_INSTANCE:-${COMPOSE_PROJECT_NAME:-}}
+      JUDGE_SANDBOX_CGROUP_PARENT: ${JUDGE_SANDBOX_CGROUP_PARENT:-}
       # Which tag of the language images this stack builds and runs. Two stacks on one server
       # (production and testing) would otherwise build the same judge-<lang>-env:latest, and
       # deploying either replaced the images the other's judge runs. Keep it equal to the

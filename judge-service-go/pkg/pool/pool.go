@@ -1106,6 +1106,9 @@ func (p *ContainerPool) createContainer(ctx context.Context, image string, lang 
 			"/app": "rw,exec,nosuid,nodev,size=512m,mode=1777",
 		},
 	}
+	if parent := SandboxCgroupParent(); parent != "" {
+		hostCfg.CgroupParent = parent
+	}
 
 	containerOptions := docker.CreateContainerOptions{
 		Context: ctx,
