@@ -170,3 +170,5 @@ Java only, 10 cases per program, 60 s ramp, `wait_ms=10000`, 1 s polling. Deploy
 | 1,600 | 1,108 | 1,600/1,600 | 14.5 s / 25.8 s |
 
 Before (same shape): 800 offered gave 592/min. The ceiling is now ~1,100 programs/min (about 1.9x), and 800/min is served without queueing. No failures, retries or lost submissions.
+
+Caveat (added 2026-12-06 11:35 UTC): deploy4 is shared. A foreign job (`necro-video/tts-test`, ~1,000% CPU) started on it around 11:12 UTC, after the 800/min step and during the 1,200 and 1,600 steps, and the host load was ~12 on 12 CPUs. Treat the 1,200 and 1,600 rows, and the ~1,100/min ceiling, as measured under noise (the true ceiling is probably higher); the 100 and 800 rows are clean. The stage timings captured afterwards (Java/Python/C++ at 300/min, load ~12) are inflated and were not used. Repeat the Java 1,200/1,600 steps and the stage capture on a quiet host.
