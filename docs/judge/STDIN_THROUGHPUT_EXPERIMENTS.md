@@ -157,3 +157,16 @@ JVM flag experiments (deploy4, 1 CPU, 40 runs each, 10-case-sized program): only
 Checked on deploy4 against one `java` per case on 10 programs (echo, statics, `System.exit(3)`, uncaught exception with stack trace, a thread outliving main, BufferedReader and stderr, locale and property changes, a second class with statics, a non-public Main calling `Runtime.exit(0)`, StackOverflowError caught): stdout, stderr and exit codes identical, stack traces included. Endless output is cut at the cap with exit 141.
 
 Known differences: a shutdown hook registered by student code runs when the runner exits, not after its own case; code that replaces the security manager can make `System.exit` end the whole run (the judge then reruns the remaining cases).
+
+### Java capacity with the one-JVM runner (2026-12-06, deploy4 testing worker, `JUDGE_JAVA_ONE_JVM=true`)
+
+Java only, 10 cases per program, 60 s ramp, `wait_ms=10000`, 1 s polling. Deploy2 was not checked.
+
+| Offered/min | Completed/min | Passed | e2e p50 / p95 |
+|---|---|---|---|
+| 100 | 100 | 100/100 | 0.6 s / 1.2 s |
+| 800 | 794 | 800/800 | 0.8 s / 1.2 s |
+| 1,200 | 1,066 | 1,200/1,200 | 4.1 s / 7.7 s |
+| 1,600 | 1,108 | 1,600/1,600 | 14.5 s / 25.8 s |
+
+Before (same shape): 800 offered gave 592/min. The ceiling is now ~1,100 programs/min (about 1.9x), and 800/min is served without queueing. No failures, retries or lost submissions.
