@@ -1,6 +1,9 @@
 package adapters
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -71,6 +74,83 @@ func TestCppStdinCompileUsesPipeWithFullHeaderFlags(t *testing.T) {
 	for _, flag := range []string{"g++ -pipe", "-std=gnu++20", "-O2", "-o main main.cpp", forceIncludeIfNeeded} {
 		if !strings.Contains(cppStdinCompile, flag) {
 			t.Errorf("C++ stdin compile command %q is missing %q", cppStdinCompile, flag)
+		}
+	}
+}
+
+func TestCppHeaderUnitIsOffByDefault(t *testing.T) {
+	t.Setenv("JUDGE_CPP_HEADER_UNIT", "")
+	if got := cppStdinCompileScript(); got != cppStdinCompile {
+		t.Errorf("default stdin compile must be unchanged, got %q", got)
+	}
+	if got := (compiledStdinAdapter{compileFn: func() []string { return []string{"x"} }}).CompileCommand(); len(got) != 1 {
+		t.Errorf("compileFn not used: %v", got)
+	}
+	script := (CppAdapter{}).CompileCommand()[2]
+	if strings.Contains(script, "fmodules-ts") || strings.Contains(script, "MOD") {
+		t.Errorf("function-mode compile must not mention modules when off:\n%s", script)
+	}
+}
+
+func TestCppHeaderUnitScriptsWhenOn(t *testing.T) {
+	t.Setenv("JUDGE_CPP_HEADER_UNIT", "true")
+	stdin := cppStdinCompileScript()
+	for _, want := range []string{
+		"-fmodules-ts -fmodule-mapper=" + cppModuleMap, cppModuleCMI, "exec g++ -pipe -std=gnu++20 -O2 $MOD ",
+		forceIncludeIfNeeded, "-o main main.cpp", "[ ! -s prelude.h ]", "(define|undef)",
+	} {
+		if !strings.Contains(stdin, want) {
+			t.Errorf("stdin script is missing %q:\n%s", want, stdin)
+		}
+	}
+	fn := (CppAdapter{}).CompileCommand()[2]
+	if strings.Count(fn, "-O2 $MOD") != 2 {
+		t.Errorf("both function-mode g++ lines need $MOD:\n%s", fn)
+	}
+	if !strings.Contains(fn, `"$src"; then MOD=`) {
+		t.Errorf("the probe must read the source file:\n%s", fn)
+	}
+}
+
+// The probe's awk decides, per source, whether the header unit may be used. This runs the
+// real awk (skipped where there is none) on the cases the corpus run found to differ.
+func TestCppHeaderUnitProbeDecision(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	if _, err := exec.LookPath("awk"); err != nil {
+		t.Skip("no awk")
+	}
+	cases := []struct {
+		name, src string
+		want      bool
+	}{
+		{"plain", "#include <bits/stdc++.h>\nint main(){}\n", true},
+		{"pragmas first", "#pragma GCC optimize(\"O3\")\n#pragma GCC target(\"avx2\")\n#include <bits/stdc++.h>\n", true},
+		{"macro after", "#include <bits/stdc++.h>\n#define ll long long\n", true},
+		{"other include first", "#include <iostream>\n#include <bits/stdc++.h>\n", true},
+		{"spaced", "  #  include  <bits/stdc++.h>\n", true},
+		{"define int first", "#define int long long\n#include <bits/stdc++.h>\n", false},
+		{"protected public", "#define protected public\n#include <bits/stdc++.h>\n", false},
+		{"glibcxx debug", "# define _GLIBCXX_DEBUG\n#include <bits/stdc++.h>\n", false},
+		{"undef first", "#undef NDEBUG\n#include <bits/stdc++.h>\n", false},
+		{"no bits header", "#include <iostream>\nint main(){}\n", false},
+		{"quoted include", "#include \"bits/stdc++.h\"\n", false},
+	}
+	dir := t.TempDir()
+	for _, c := range cases {
+		file := filepath.Join(dir, "main.cpp")
+		if err := os.WriteFile(file, []byte(c.src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Only the awk line of the probe, with the image-file tests replaced by true.
+		probe := strings.ReplaceAll(cppHeaderUnitProbe("'"+file+"'", ""), "[ -f "+cppModuleMap+" ] && [ -f "+cppModuleCMI+" ]", "true")
+		out, err := exec.Command("sh", "-c", probe+`echo "$MOD"`).Output()
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := strings.Contains(string(out), "-fmodules-ts"); got != c.want {
+			t.Errorf("%s: header unit used = %v, want %v (probe output %q)", c.name, got, c.want, out)
 		}
 	}
 }

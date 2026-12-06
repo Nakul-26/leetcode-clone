@@ -57,6 +57,64 @@ The single-submission request-rate runs below used unique source per request and
 | Queue split deployed; 1,000 students over 60 s, poll interval 500 ms (one trial) | All 10,000 cases passed; 965 students/min including drain; p50 1.63 s, p95 2.72 s; 1,381 poll requests. | Intermediate polling did not improve tail latency in this single run. Keep the current portal interval until its actual cadence and host/API pressure are measured. [Raw](../../loadtest/results/2026-11-29T06-36-33-068Z-batch.json). |
 | Event-backed long poll deployed; 5,000 students over 60 s (5,000/min), 10 cases/student, mixed languages, `wait_ms=10000`, max in-flight 5,000 | 2,913/5,000 finished with verified outputs; 2,087 clients failed during POST or result polling. Gateway/transport failures: 1,277 HTTP 504, 718 HTTP 502 (both served by Cloudflare), and 92 fetch failures. 29,130 cases verified accepted, none judged wrong; 20,870 were unverified in the initial run. Effective completed throughput 945 students/min; successful-result p50 76.7 s, p95 123.8 s; scheduled-start p95 18 ms. 13,590 GET attempts (12,453 responses, 1,137 failures). | POST failures: 581 HTTP 504, 320 HTTP 502, 49 transport; poll failures: 696 HTTP 504, 398 HTTP 502, 43 transport. Gateway responses took about 60 s (p50 60.2 s, p95 61.9 s) and had Cloudflare headers, with no API request ID. All 1,137 poll-failed batches were re-read afterward: 11,370 cases reached terminal Accepted; their outputs were not independently checked. The 950 POST failures had no tokens, so acceptance is unknown. Successful POSTs had p95 wall time 24.2 s while API timing showed p95 enqueue 2.1 s, auth 25 ms; the remaining request delay is not yet attributed. This confirms long polling alone does not remove overload gateway errors. [Raw](../../loadtest/results/2026-11-29T08-08-22-444Z-batch.json), [recovery](../../loadtest/results/2026-11-29T08-13-56-024Z-longpoll-recovery.json). |
 
+## 2026-12-05/06 measurements (testing stack, deploy2 + deploy4, after `7e01624`)
+
+Batch runner, 10 cases per student, mixed Python/C++/Java, `wait_ms=10000`, 1 s polling. Raw JSON is under `loadtest/results/e2e-20261205/` and `per-language-20261206/` (gitignored). Server-side CPU was not sampled in these runs.
+
+| Run | Result |
+|---|---|
+| 1,000 students / 60 s | 1,000/1,000 passed; p50 1.2 s, p95 2.5 s |
+| 5,000 students / 5 min | 5,000/5,000 passed; 996 completed/min; p50 0.8 s, p95 1.6 s |
+| 1,500 / 60 s (stress) | all passed; 1,058/min; p50 13 s, p95 24 s |
+| 2,500 / 60 s (stress) | all passed; 1,045/min; p50 43 s, p95 79 s |
+| 5,000 / 60 s (stress) | all passed, 0 lost; 811/min; p50 119 s, p95 299 s. 22 POSTs and 69 polls needed retries; the POST retries reused the `Idempotency-Key` and were accepted once. The 2026-12-05 morning run of the same shape lost 68 students before nginx. |
+
+Capacity is about 1,000 mixed students/min; above that the queue absorbs the burst and latency grows, with nothing lost.
+
+Per language, one language at a time (programs/min = students/min; cases/min is x10):
+
+| Language | Ceiling (programs/min) | Cases/min | Evidence |
+|---|---|---|---|
+| Python | ~1,730 | ~17,300 | 2,000 / 3,000 / 4,500 offered all completed 1,729-1,738/min |
+| C++ | ~770 | ~7,700 | 900 offered: 750; 1,200 offered: 775 |
+| Java | ~590 | ~5,900 | 800 offered: 592. The 1,000 step shows 401/min only because its long drain tail was averaged in. |
+
+### C++ compile profile (deploy4 testing image, GCC 16.2, 1 CPU, idle host)
+
+Capped throwaway container (1 CPU, 1 GB, no network, 10 MB log cap, labelled, removed afterwards). Program: `#include <bits/stdc++.h>` plus a read-and-double loop.
+
+| Stage | Time |
+|---|---|
+| Full compile + link (`-pipe -std=gnu++20 -O2`) | ~383 ms |
+| `-fsyntax-only` (precompiled-header load + parse) | ~313 ms (about 80%) |
+| Optimise + codegen of the student's code | ~20 ms |
+| Link | ~45 ms |
+| Same source at `-O0` | ~1,570 ms (flags differ, so the PCH is not used) |
+| Run the binary | 2 ms |
+
+`-ftime-report` puts 87% in "lang. deferred": loading the ~142 MB `.gch`, not the student's code.
+
+Linker: `gold` and `lld` are not in the image, `-fno-use-linker-plugin` and ld flags change nothing (45-48 ms). The ceiling for a faster linker is ~30 ms (8%); parked.
+
+### Header unit instead of the PCH (built behind `JUDGE_CPP_HEADER_UNIT`, off by default)
+
+**Built 2026-12-06.** `environments/cpp/Dockerfile` builds the interface into `/opt/judge-cpp/cmi` with a read-only module mapper (the build fails unless an include is really translated to an import). With `JUDGE_CPP_HEADER_UNIT=true` the stdin and function-mode compile commands add `-fmodules-ts -fmodule-mapper=...` only when `/opt/judge-cpp/stdcxx.map` and the interface exist, `prelude.h` is empty (stdin), and no `#define`/`#undef` precedes the first `<bits/stdc++.h>` include. Anything else keeps the PCH.
+
+Validated on deploy4 with the real image build and the exact scripts the judge generates (one CPU, throwaway container, removed afterwards): 9 sources, same output everywhere, same compiler errors for the failing source; `#define int long long`, `#define protected public`, `#define _GLIBCXX_DEBUG`, no-`bits` and non-empty-`prelude.h` sources all fall back to the PCH and behave exactly as before. Stdin compile 381 -> 256 ms (8 runs each), function mode 437 -> 252 ms. Still to do: deploy the rebuilt `judge-cpp-env` to testing, set the flag on both testing judges, and repeat the C++-only capacity sweep (ceiling was ~770 programs/min).
+
+Original experiment:
+
+`g++ -std=gnu++20 -O2 -fmodules-ts -fmodule-header=system -xc++-system-header bits/stdc++.h` builds a 27 MB CMI in ~2.8 s (once). With it present, `#include <bits/stdc++.h>` is "translated to import" automatically.
+
+| | PCH (today) | Header unit |
+|---|---|---|
+| Full compile + link | 387 ms | **256 ms (-34%)** |
+| Compile only | 336 ms | 209 ms |
+| Output of the test program | 42 8 | 42 8 |
+| Artifact size | ~142 MB | ~27 MB |
+
+Semantics probe: a program with `#define int long long` before the include fails to compile today (`'long long long' is too long`) and compiles with the header unit, because user macros no longer reach the header. The opposite risk is code that relies on a macro before the include to change the header (for example `#define private public`); it would no longer see the change. Needs a corpus check before any rollout. If the CMI is missing or stale, g++ with `-fmodules-ts` would rebuild it (~2.8 s) in the writable workspace, so rollout must use a read-only module mapper and a presence check, falling back to the PCH.
+
 ## What to do next
 
 1. Keep production untouched. The testing stack handled 5,000 students over five minutes with no failures, but at 5,000 arrivals/min the long-poll run completed only 2,913 before 2,087 gateway/transport failures. Do not treat 5,000/min as supported.

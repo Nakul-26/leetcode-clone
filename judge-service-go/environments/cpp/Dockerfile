@@ -36,6 +36,23 @@ RUN printf '#include <bits/stdc++.h>\n#include "/opt/judge-cpp/judge_io.inc"\n' 
     && sha256sum /opt/judge-cpp/judge_io.inc | cut -d' ' -f1 > /opt/judge-cpp/judge_io.sha \
     && rm -f /tmp/judge_io.cpp && chmod -R a+rX /opt/judge-cpp
 
+# Header unit for <bits/stdc++.h> (docs/judge/STDIN_THROUGHPUT_EXPERIMENTS.md, 2026-12-06): a
+# 27 MB module interface instead of the 142 MB precompiled header's load, 34% faster compiles.
+# Used only when the judge runs with JUDGE_CPP_HEADER_UNIT=true and the source has no macro
+# before its include (pkg/central/adapters/prelude.go). The module mapper pins both the header
+# and the interface to read-only paths, so a compile can never rebuild it in the workspace
+# (~2.8 s each time). The build fails unless an include really is translated to an import.
+RUN H="$(echo '#include <bits/stdc++.h>' | g++ -std=gnu++20 -O2 -x c++ -H -fsyntax-only - 2>&1 | awk '/stdc\+\+\.h(\.gch)?$/ {sub(/\.gch$/, "", $2); print $2; exit}')" \
+    && test -n "$H" \
+    && mkdir -p /opt/judge-cpp/cmi \
+    && printf '$root /opt/judge-cpp/cmi\n%s stdcxx.gcm\n' "$H" > /opt/judge-cpp/stdcxx.map \
+    && g++ -std=gnu++20 -O2 -fmodules-ts -fmodule-mapper=/opt/judge-cpp/stdcxx.map -fmodule-header=system -xc++-system-header bits/stdc++.h \
+    && printf '#include <bits/stdc++.h>\nint main() {}\n' > /tmp/mod-check.cpp \
+    && g++ -std=gnu++20 -O2 -fmodules-ts -fmodule-mapper=/opt/judge-cpp/stdcxx.map -flang-info-include-translate -c -o /tmp/mod-check.o /tmp/mod-check.cpp 2>&1 | grep -q 'translated to import' \
+    && rm -f /tmp/mod-check.cpp /tmp/mod-check.o \
+    && rm -rf gcm.cache \
+    && chmod -R a+rX /opt/judge-cpp
+
 # Root-owned and on the read-only root filesystem: no submission can change it.
 COPY --from=judge-agent /judge-agent /usr/local/bin/judge-agent
 

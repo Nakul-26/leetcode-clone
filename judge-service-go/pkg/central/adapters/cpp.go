@@ -85,11 +85,17 @@ func withJudgeIOHash(workDir string, files []string) ([]string, error) {
 // helper's bodies, and links the object; -D does not stop the precompiled header from being
 // used (checked with g++ -H). Without it, or with a different helper, it compiles as before.
 func (CppAdapter) CompileCommand() []string {
+	probe, mod := "", ""
+	if cppHeaderUnitEnabled() {
+		// The wrapper includes <bits/stdc++.h> before anything of the student's, so the probe
+		// passes for it; it stays so a changed wrapper cannot silently skip the check.
+		probe, mod = cppHeaderUnitProbe(`"$src"`, ""), " $MOD"
+	}
 	script := `out=$1; src=$2; sha=$3; shift 3
-if [ -f ` + cppJudgeIOObject + ` ] && [ -f ` + cppJudgeIOHash + ` ] && [ -f "$sha" ] && [ "$(cat "$sha")" = "$(cat ` + cppJudgeIOHash + `)" ]; then
-	exec g++ -std=gnu++20 -O2 -DJUDGE_IO_PREBUILT -o "$out" "$src" ` + cppJudgeIOObject + `
+` + probe + `if [ -f ` + cppJudgeIOObject + ` ] && [ -f ` + cppJudgeIOHash + ` ] && [ -f "$sha" ] && [ "$(cat "$sha")" = "$(cat ` + cppJudgeIOHash + `)" ]; then
+	exec g++ -std=gnu++20 -O2` + mod + ` -DJUDGE_IO_PREBUILT -o "$out" "$src" ` + cppJudgeIOObject + `
 fi
-exec g++ -std=gnu++20 -O2 -o "$out" "$src"`
+exec g++ -std=gnu++20 -O2` + mod + ` -o "$out" "$src"`
 	return []string{"sh", "-c", script, "g++", "/app/main", "/app/main.cpp", "/app/judge-io.sha"}
 }
 

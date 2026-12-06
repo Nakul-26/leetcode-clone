@@ -54,6 +54,12 @@
 #                          Phase 2), e.g. python,javascript or all. Needs JUDGE_MERGED_EXECS=true
 #                          and images built from this commit or later; an image without the agent
 #                          falls back to plain execs.
+#   JUDGE_CPP_HEADER_UNIT  (default: false) — true compiles C++ against a GCC header unit of
+#                          <bits/stdc++.h> instead of the 142 MB precompiled header: about 33%
+#                          faster compiles (STDIN_THROUGHPUT_EXPERIMENTS.md, 2026-12-06). Needs
+#                          a judge-cpp-env image built from this commit or later; sources with a
+#                          #define before the include, and older images, keep the precompiled
+#                          header.
 #   JUDGE_ADAPTIVE_CONCURRENCY (default: false) — true grows the interactive workers past
 #                          JUDGE_INTERACTIVE_WORKERS, and lets each language's pool grow past its
 #                          JUDGE_POOL_MAX_<LANG>, while work waits and host CPU is under 85%;
@@ -401,6 +407,7 @@ services:
       JUDGE_SANDBOX_RUNTIME: ${JUDGE_SANDBOX_RUNTIME:-}
       JUDGE_MERGED_EXECS: ${JUDGE_MERGED_EXECS:-false}
       JUDGE_AGENT_LANGS: ${JUDGE_AGENT_LANGS:-}
+      JUDGE_CPP_HEADER_UNIT: ${JUDGE_CPP_HEADER_UNIT:-false}
       JUDGE_ADAPTIVE_CONCURRENCY: ${JUDGE_ADAPTIVE_CONCURRENCY:-false}
       JUDGE_CONCURRENCY_MAX: ${JUDGE_CONCURRENCY_MAX:-}
       JUDGE_COMPILE_CACHE_MB: ${JUDGE_COMPILE_CACHE_MB:-0}

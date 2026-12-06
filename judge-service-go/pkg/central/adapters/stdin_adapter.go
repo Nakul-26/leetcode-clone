@@ -72,7 +72,10 @@ type compiledStdinAdapter struct {
 	name       string
 	fileName   string
 	compileCmd []string
-	runCmd     []string
+	// compileFn, when set, builds the command on each call (used when it depends on
+	// the judge's environment, which is read at run time rather than at start-up).
+	compileFn func() []string
+	runCmd    []string
 }
 
 func (a compiledStdinAdapter) Name() string { return a.name }
@@ -92,7 +95,12 @@ func (a compiledStdinAdapter) PrepareFiles(workDir string, code string) ([]strin
 	return append(files, PreludeHeaderFile), nil
 }
 
-func (a compiledStdinAdapter) CompileCommand() []string { return a.compileCmd }
+func (a compiledStdinAdapter) CompileCommand() []string {
+	if a.compileFn != nil {
+		return a.compileFn()
+	}
+	return a.compileCmd
+}
 
 func (a compiledStdinAdapter) RunCommand() []string { return a.runCmd }
 
@@ -144,7 +152,7 @@ var StdinAdapterRegistry = map[string]StdinLanguageAdapter{
 	},
 	"cpp": compiledStdinAdapter{
 		name: "cpp", fileName: "main.cpp",
-		compileCmd: []string{"sh", "-c", cppStdinCompile}, // full standard header, explicit C++20 (prelude.go)
+		compileFn: func() []string { return []string{"sh", "-c", cppStdinCompileScript()} }, // full standard header, explicit C++20, optional header unit (prelude.go)
 		runCmd:     []string{"/app/main"},
 	},
 	"go": compiledStdinAdapter{

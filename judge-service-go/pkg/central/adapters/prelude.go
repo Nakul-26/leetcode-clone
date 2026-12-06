@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -273,6 +274,52 @@ func WithPrelude(language, code string) (source string, header string) {
 // bounded single-core profile showed a small, consistent improvement without changing flags
 // that determine C++ semantics or PCH compatibility.
 const cppStdinCompile = `exec g++ -pipe -std=gnu++20 -O2 ` + forceIncludeIfNeeded + ` -o main main.cpp`
+
+// Header unit for <bits/stdc++.h> (docs/judge/STDIN_THROUGHPUT_EXPERIMENTS.md, 2026-12-06).
+// Loading the image's 142 MB precompiled header is about 80% of a C++ compile; a GCC header
+// unit (a 27 MB module interface built once in the image) loads lazily and measured 34% faster
+// end to end (387 -> 256 ms on one core) with identical program output and identical compiler
+// diagnostics. The include is translated to an import automatically, so students change
+// nothing.
+//
+// Off by default (JUDGE_CPP_HEADER_UNIT=true turns it on). A header unit is compiled once, so
+// a macro defined before the include no longer reaches the header, unlike with the PCH.
+// That changes behaviour in three known cases (#define int long long, #define protected
+// public, #define _GLIBCXX_DEBUG), so a source with any #define/#undef before its
+// <bits/stdc++.h> include keeps the PCH, and so does an image that has no header unit.
+const (
+	cppModuleMap = "/opt/judge-cpp/stdcxx.map"
+	cppModuleCMI = "/opt/judge-cpp/cmi/stdcxx.gcm"
+)
+
+// cppHeaderUnitEnabled reads JUDGE_CPP_HEADER_UNIT on every call so tests can switch it.
+func cppHeaderUnitEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("JUDGE_CPP_HEADER_UNIT"))) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
+}
+
+// cppHeaderUnitProbe is the shell fragment that sets MOD to the module flags when src may use
+// the header unit, and to nothing otherwise. The awk exits 0 only when the first
+// <bits/stdc++.h> include comes before any #define/#undef. extra is an additional shell
+// condition, such as "no prelude" for stdin programs.
+func cppHeaderUnitProbe(src, extra string) string {
+	return `MOD=""
+if [ -f ` + cppModuleMap + ` ] && [ -f ` + cppModuleCMI + ` ]` + extra + ` && awk '/^[ \t]*#[ \t]*(define|undef)/{exit 1} /^[ \t]*#[ \t]*include[ \t]*<bits\/stdc\+\+\.h>/{f=1; exit 0} END{if(!f) exit 1}' ` + src + `; then MOD="-fmodules-ts -fmodule-mapper=` + cppModuleMap + `"; fi
+`
+}
+
+// cppStdinCompileScript is the stdin compile command: cppStdinCompile, or with the header-unit
+// probe in front of it when enabled.
+func cppStdinCompileScript() string {
+	if !cppHeaderUnitEnabled() {
+		return cppStdinCompile
+	}
+	return cppHeaderUnitProbe("main.cpp", ` && [ ! -s `+PreludeHeaderFile+` ]`) +
+		`exec g++ -pipe -std=gnu++20 -O2 $MOD ` + forceIncludeIfNeeded + ` -o main main.cpp`
+}
 
 // forceIncludeIfNeeded is the shell fragment that adds `-include prelude.h` only when the
 // file is non-empty.
