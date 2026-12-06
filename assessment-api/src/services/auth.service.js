@@ -85,7 +85,7 @@ export async function register({ name, email, password, role, collegeId, usn, se
     collegeId: normalizedCollegeId || undefined
   });
 
-  const token = jwt.sign(tokenClaims(user), env.JWT_SECRET, { expiresIn: "7d" });
+  const token = jwt.sign(tokenClaims(user), env.JWT_SECRET, { expiresIn: "7d", algorithm: "HS256" });
 
   return { token, user: toPublicUser(user) };
 }
@@ -232,7 +232,7 @@ export async function login({ email, password }, auditInfo = {}) {
     throw new HttpError(401, "Invalid credentials", { message: "Invalid credentials" });
   }
 
-  const token = jwt.sign(tokenClaims(user), env.JWT_SECRET, { expiresIn: "7d" });
+  const token = jwt.sign(tokenClaims(user), env.JWT_SECRET, { expiresIn: "7d", algorithm: "HS256" });
 
   await auditService.logEvent({
     event: "LOGIN_SUCCESS",

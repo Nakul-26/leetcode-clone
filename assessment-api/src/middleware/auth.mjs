@@ -22,7 +22,7 @@ function normalizeUser(user) {
 
 function decode(token) {
   try {
-    return jwt.verify(token, env.JWT_SECRET);
+    return jwt.verify(token, env.JWT_SECRET, { algorithms: ["HS256"] });
   } catch {
     return null;
   }

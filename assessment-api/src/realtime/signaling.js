@@ -30,7 +30,7 @@ async function authenticateSocket(socket) {
 
   let decoded;
   try {
-    decoded = jwt.verify(raw, env.JWT_SECRET);
+    decoded = jwt.verify(raw, env.JWT_SECRET, { algorithms: ["HS256"] });
   } catch {
     return {};
   }
