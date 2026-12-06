@@ -209,3 +209,16 @@ Judge's stdinRunnerScript running `python3 solution.py` 10 times: ~150-165 ms. A
 `environments/python/runner/judge_runner.py` starts Python once per submission and forks for each case, printing the same result lines as `stdinRunnerScript`. A fork is a process of its own, so each case has real stdin/stdout/stderr, its own exit code, and a crash or out-of-memory kill ends only that case; the interpreter shuts down normally (buffers flushed, atexit handlers, non-daemon threads joined). Off by default: `JUDGE_PY_FORK=true`, and it needs a `judge-py-env` image built from this commit (an older image falls back to one interpreter per case).
 
 Checked on deploy4 against a separate `python /path/solution.py` per case, on 20 programs: `input()`, `sys.stdin.read`, `sys.stdin.buffer`, `open(0)`, `sys.exit(3)`, `sys.exit("msg")`, `os._exit(5)`, an uncaught exception with traceback, a chained exception, a syntax error, `__name__ == "__main__"` and `__file__`, stderr output, output without a newline, a non-daemon thread outliving the script, an atexit handler, a caught RecursionError, `os.kill(SIGKILL)` (exit 137), EOF on empty input, `sys.argv`/`sys.path[0]`, and state set in one case not reaching the next. Stdout, stderr and exit code identical on all 20, traceback text included. Endless output is cut at the cap and the program gets BrokenPipeError, as behind `head -c`.
+
+### Python capacity with the fork runner (2026-12-06 13:35-13:42 UTC, deploy4 load < 2 before each run, `JUDGE_PY_FORK=true`)
+
+Python only, 10 cases per program, 60 s ramp, `wait_ms=10000`, 1 s polling. Deploy2 was not checked.
+
+| Offered/min | Completed/min | Passed | e2e p50 / p95 |
+|---|---|---|---|
+| 300 | 295 | 300/300 | 1.15 s / 1.23 s |
+| 1,800 | 1,767 | 1,800/1,800 | 1.15 s / 1.32 s |
+| 3,000 | 2,947 | 3,000/3,000 | 1.15 s / 1.34 s |
+| 4,500 | 4,141 | 4,500/4,500 | 4.1 s / 5.3 s |
+
+Before (same shape): ceiling ~1,730/min. Now 3,000/min is served with no queueing and the ceiling is at least ~4,100/min (about 2.4x). Judge stage averages at 300/min (n=150): execute_tests 249 -> 153 ms, delivery_total 259 -> 164 ms. No failures, retries or lost submissions.
