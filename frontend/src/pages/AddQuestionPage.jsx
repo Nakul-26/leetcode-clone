@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { questions } from '../api';
 import { notify } from '../utils/notify';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const AddQuestionPage = () => {
   const navigate = useNavigate();
@@ -27,7 +28,7 @@ const AddQuestionPage = () => {
       await questions.create(payload);
       navigate('/questions');
     } catch (err) {
-      notify(err.response?.data?.msg || 'Failed to create question');
+      notify(getApiErrorMessage(err, 'Failed to create question'));
     }
   };
 

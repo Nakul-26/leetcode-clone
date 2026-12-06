@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { questions } from '../api';
 import { notify } from '../utils/notify';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const EditQuestionPage = () => {
   const { id } = useParams();
@@ -50,7 +51,7 @@ const EditQuestionPage = () => {
       navigate('/questions');
     } catch (err) {
       console.error(err);
-      notify(err.response?.data?.msg || 'Failed to update question');
+      notify(getApiErrorMessage(err, 'Failed to update question'));
     }
   };
 

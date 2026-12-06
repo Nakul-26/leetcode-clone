@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { CreditCard, AlertCircle, CheckCircle2, Lock } from 'lucide-react';
 import { billing } from '../api';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const KNOWN_PLAN_IDS = ['free', 'pro'];
 
@@ -28,7 +29,7 @@ const BillingPage = ({ user }) => {
       const res = await billing.getStatus();
       setStatus(res.data);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load billing status.');
+      setError(getApiErrorMessage(err, 'Failed to load billing status.'));
     } finally {
       setLoading(false);
     }
@@ -41,7 +42,7 @@ const BillingPage = ({ user }) => {
       const res = await billing.listColleges();
       setColleges(res.data);
     } catch (err) {
-      setCollegesError(err.response?.data?.message || 'Failed to load colleges.');
+      setCollegesError(getApiErrorMessage(err, 'Failed to load colleges.'));
     } finally {
       setCollegesLoading(false);
     }
@@ -62,7 +63,7 @@ const BillingPage = ({ user }) => {
       await billing.setCollegePlan(collegeId, { planId });
       await fetchColleges();
     } catch (err) {
-      setCollegesError(err.response?.data?.message || 'Failed to update plan.');
+      setCollegesError(getApiErrorMessage(err, 'Failed to update plan.'));
     } finally {
       setSavingCollegeId(null);
     }
@@ -90,7 +91,7 @@ const BillingPage = ({ user }) => {
       const res = await billing.createCheckout('pro');
       window.location.href = res.data.url;
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not start checkout.');
+      setError(getApiErrorMessage(err, 'Could not start checkout.'));
       setActionLoading(false);
     }
   };
@@ -102,7 +103,7 @@ const BillingPage = ({ user }) => {
       const res = await billing.createPortal();
       window.location.href = res.data.url;
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not open the billing portal.');
+      setError(getApiErrorMessage(err, 'Could not open the billing portal.'));
       setActionLoading(false);
     }
   };

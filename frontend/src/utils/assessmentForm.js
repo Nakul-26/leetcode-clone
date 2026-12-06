@@ -1,9 +1,18 @@
+// The reason to show for a failed API call. The backend answers with `msg`, `message` or `error`
+// depending on the route, so all three are read; a rate limit and an unreachable server get their
+// own wording instead of the caller's generic fallback.
 export function getApiErrorMessage(error, fallback) {
   const data = error?.response?.data;
   if (Array.isArray(data?.errors) && data.errors.length > 0) {
     return data.errors.join('. ');
   }
-  return data?.msg || data?.message || fallback;
+  const text = data?.msg || data?.message || (typeof data?.error === 'string' ? data.error : '');
+  if (text) return text;
+  if (error?.response?.status === 429) return 'Too many requests. Please wait a moment and try again.';
+  if (error && !error.response && (error.request || error.code === 'ERR_NETWORK')) {
+    return 'Cannot reach the server. Check your connection and try again.';
+  }
+  return fallback;
 }
 
 export function validateAssessmentForm(formData) {

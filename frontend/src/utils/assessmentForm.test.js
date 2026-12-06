@@ -36,3 +36,19 @@ describe('assessment form validation', () => {
     expect(getApiErrorMessage(error, 'Fallback')).toBe('First issue. Second issue');
   });
 });
+
+describe('getApiErrorMessage (error wording)', () => {
+  it('reads msg, message and a string error from the response', () => {
+    expect(getApiErrorMessage({ response: { data: { msg: 'a' } } }, 'x')).toBe('a');
+    expect(getApiErrorMessage({ response: { data: { message: 'b' } } }, 'x')).toBe('b');
+    expect(getApiErrorMessage({ response: { data: { error: 'c' } } }, 'x')).toBe('c');
+    expect(getApiErrorMessage({ response: { data: { errors: ['one', 'two'] } } }, 'x')).toBe('one. two');
+  });
+
+  it('names a rate limit and an unreachable server, and otherwise uses the fallback', () => {
+    expect(getApiErrorMessage({ response: { status: 429, data: {} } }, 'x')).toMatch(/too many requests/i);
+    expect(getApiErrorMessage({ request: {}, code: 'ERR_NETWORK' }, 'x')).toMatch(/cannot reach the server/i);
+    expect(getApiErrorMessage({ response: { status: 500, data: {} } }, 'Failed to load')).toBe('Failed to load');
+    expect(getApiErrorMessage(undefined, 'Failed to load')).toBe('Failed to load');
+  });
+});

@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { ChevronLeft, CheckCircle2, Loader2 } from 'lucide-react';
 import { assessments, submissions } from '../api';
 import { notify } from '../utils/notify';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const GradeSubjectivePage = () => {
   const { id } = useParams();
@@ -23,7 +24,7 @@ const GradeSubjectivePage = () => {
       setAssessment(assessmentRes.data);
       setQueue(queueRes.data);
     } catch (err) {
-      setError(err.response?.data?.msg || 'Failed to load grading queue');
+      setError(getApiErrorMessage(err, 'Failed to load grading queue'));
     } finally {
       setLoading(false);
     }
@@ -54,7 +55,7 @@ const GradeSubjectivePage = () => {
       await submissions.grade(submission._id, { score, feedback: draft.feedback || '' });
       setQueue((prev) => prev.filter((s) => s._id !== submission._id));
     } catch (err) {
-      notify(err.response?.data?.msg || 'Failed to save grade');
+      notify(getApiErrorMessage(err, 'Failed to save grade'));
     } finally {
       setSavingId(null);
     }

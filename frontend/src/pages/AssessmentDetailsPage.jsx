@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Play, Calendar, Clock, Code2, AlertTriangle, ChevronLeft, CheckCircle2, ExternalLink, ShieldCheck, ListChecks, Award, Eye } from 'lucide-react';
 import { assessments } from '../api';
 import { notify } from '../utils/notify';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const AssessmentDetailsPage = ({ user }) => {
   const { id } = useParams();
@@ -27,7 +28,7 @@ const AssessmentDetailsPage = ({ user }) => {
         setAssessment(assessmentRes.data);
         setMyAttempt(attemptRes.data);
       } catch (err) {
-        setError(err.response?.data?.msg || 'Failed to fetch assessment details');
+        setError(getApiErrorMessage(err, 'Failed to fetch assessment details'));
       } finally {
         setLoading(false);
       }
@@ -46,7 +47,7 @@ const AssessmentDetailsPage = ({ user }) => {
           : `/assessment-attempt/${attempt._id}/result`
       );
     } catch (err) {
-      notify(err.response?.data?.msg || 'Failed to start assessment');
+      notify(getApiErrorMessage(err, 'Failed to start assessment'));
     } finally {
       setStarting(false);
     }

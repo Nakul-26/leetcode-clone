@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Plus, Edit2, Trash2, Users, Calendar, AlertCircle, Settings, Eye } from 'lucide-react';
 import { assessments } from '../api';
 import { notify } from '../utils/notify';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const AssessmentManagementPage = () => {
   const [assessmentList, setAssessmentList] = useState([]);
@@ -14,7 +15,7 @@ const AssessmentManagementPage = () => {
       const res = await assessments.list();
       setAssessmentList(res.data);
     } catch (err) {
-      setError(err.response?.data?.msg || 'Failed to fetch assessments');
+      setError(getApiErrorMessage(err, 'Failed to fetch assessments'));
     } finally {
       setLoading(false);
     }
@@ -30,7 +31,7 @@ const AssessmentManagementPage = () => {
         await assessments.delete(id);
         fetchAssessments();
       } catch (err) {
-        notify(err.response?.data?.msg || 'Failed to delete assessment');
+        notify(getApiErrorMessage(err, 'Failed to delete assessment'));
       }
     }
   };

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { admin, submissions, system } from '../api';
 import LanguageStatsCard from '../components/LanguageStatsCard';
 import { notify } from '../utils/notify';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 function formatTimestamp(ts) {
   if (!ts) return 'N/A';
@@ -76,7 +77,7 @@ const SystemDashboardPage = ({ user }) => {
       notify("Incident banner updated successfully!");
       window.dispatchEvent(new Event("refresh-banner"));
     } catch (err) {
-      notify(err.response?.data?.error || "Failed to update incident banner");
+      notify(getApiErrorMessage(err, "Failed to update incident banner"));
     } finally {
       setBannerSaving(false);
     }
@@ -148,7 +149,7 @@ const SystemDashboardPage = ({ user }) => {
       setError(null);
     } catch (err) {
       console.error('Failed to fetch stats', err);
-      setError(err.response?.data?.error || err.response?.data?.msg || 'Failed to fetch dashboard data');
+      setError(getApiErrorMessage(err, 'Failed to fetch dashboard data'));
     } finally {
       setLoading(false);
     }

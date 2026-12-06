@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Play, AlertTriangle, CheckCircle2, Clipboard, Code2, Hourglass, MonitorOff, EyeOff, RefreshCw, Info } from 'lucide-react';
 import api, { assessments } from '../api';
 import { notify } from '../utils/notify';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const AssessmentAttemptDetailPage = () => {
   const { attemptId } = useParams();
@@ -26,7 +27,7 @@ const AssessmentAttemptDetailPage = () => {
           setSelectedSubmission(submissionsRes.data[0]);
         }
       } catch (err) {
-        setError(err.response?.data?.msg || 'Failed to fetch attempt details');
+        setError(getApiErrorMessage(err, 'Failed to fetch attempt details'));
       } finally {
         setLoading(false);
       }
@@ -60,7 +61,7 @@ const AssessmentAttemptDetailPage = () => {
         }
       }, 3000);
     } catch (err) {
-      notify(err.response?.data?.error || "Failed to trigger rejudge");
+      notify(getApiErrorMessage(err, "Failed to trigger rejudge"));
     }
   };
 

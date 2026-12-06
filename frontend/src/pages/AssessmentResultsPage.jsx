@@ -4,6 +4,7 @@ import { Download, Users, CheckCircle, Clock, AlertCircle, Search, RefreshCw, Ba
 import { downloadRowsAsExcel } from '../utils/excel';
 import api, { assessments } from '../api';
 import { notify } from '../utils/notify';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const AssessmentResultsPage = () => {
   const { id } = useParams();
@@ -36,7 +37,7 @@ const AssessmentResultsPage = () => {
       setAttendance(attendanceRes.data);
       setAnalytics(analyticsRes.data);
     } catch (err) {
-      setError(err.response?.data?.msg || 'Failed to fetch results');
+      setError(getApiErrorMessage(err, 'Failed to fetch results'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -50,7 +51,7 @@ const AssessmentResultsPage = () => {
       setAnnouncementText('');
       fetchData(true);
     } catch (err) {
-      notify(err.response?.data?.msg || 'Failed to send announcement');
+      notify(getApiErrorMessage(err, 'Failed to send announcement'));
     }
   };
 
@@ -64,7 +65,7 @@ const AssessmentResultsPage = () => {
       notify("Rejudging scheduled successfully for all submissions. Dashboard stats will refresh dynamically as tests complete.");
       fetchData(true);
     } catch (err) {
-      notify(err.response?.data?.error || "Failed to trigger rejudge");
+      notify(getApiErrorMessage(err, "Failed to trigger rejudge"));
     } finally {
       setRefreshing(false);
     }
@@ -80,7 +81,7 @@ const AssessmentResultsPage = () => {
       notify(`Rejudging scheduled successfully for challenge: ${problemTitle}.`);
       fetchData(true);
     } catch (err) {
-      notify(err.response?.data?.error || "Failed to trigger rejudge");
+      notify(getApiErrorMessage(err, "Failed to trigger rejudge"));
     } finally {
       setRefreshing(false);
     }
@@ -104,7 +105,7 @@ const AssessmentResultsPage = () => {
       notify(`Assessment ${isLocking ? 'locked' : 'unlocked'} successfully.`);
       fetchData(true);
     } catch (err) {
-      notify(err.response?.data?.msg || `Failed to ${isLocking ? 'lock' : 'unlock'} assessment`);
+      notify(getApiErrorMessage(err, `Failed to ${isLocking ? 'lock' : 'unlock'} assessment`));
     } finally {
       setRefreshing(false);
     }
@@ -125,7 +126,7 @@ const AssessmentResultsPage = () => {
       notify(`Successfully added +${mins} minutes of grace time to ${studentName}.`);
       fetchData(true);
     } catch (err) {
-      notify(err.response?.data?.msg || "Failed to add grace time");
+      notify(getApiErrorMessage(err, "Failed to add grace time"));
     } finally {
       setRefreshing(false);
     }
@@ -145,7 +146,7 @@ const AssessmentResultsPage = () => {
       setSelectedChallengeAttempt(null);
       fetchData(true);
     } catch (err) {
-      notify(err.response?.data?.msg || `Failed to resolve challenge`);
+      notify(getApiErrorMessage(err, `Failed to resolve challenge`));
     } finally {
       setResolving(false);
     }

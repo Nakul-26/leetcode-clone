@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { UserCircle, ShieldCheck, Building2, RefreshCw } from 'lucide-react';
 import { auth } from '../api';
 import { roleInfo } from '../utils/roles';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 // Who is signed in, as the server sees it: handy when switching between test accounts.
 const ProfilePage = () => {
@@ -18,7 +19,7 @@ const ProfilePage = () => {
       setError('');
       setCheckedAt(new Date());
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not load your account.');
+      setError(getApiErrorMessage(err, 'Could not load your account.'));
     } finally {
       setLoading(false);
     }

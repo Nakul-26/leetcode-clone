@@ -3,6 +3,7 @@ import { Users, Upload, CheckCircle, AlertCircle, Trash2, UserPlus, FileText, Do
 import { readWorkbookRows, downloadAoaAsExcel, downloadRowsAsExcel } from '../utils/excel';
 import { admin } from '../api';
 import { notify } from '../utils/notify';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const NEW_USER_DEFAULTS = { name: '', email: '', password: '', role: 'student', usn: '', section: '' };
 
@@ -223,7 +224,7 @@ const UserManagementPage = () => {
       notify('Password reset successfully');
     } catch (err) {
       console.error(err);
-      notify(err.response?.data?.error || 'Failed to reset password');
+      notify(getApiErrorMessage(err, 'Failed to reset password'));
     }
   };
 
@@ -235,7 +236,7 @@ const UserManagementPage = () => {
       fetchUsers();
     } catch (err) {
       console.error(err);
-      notify(err.response?.data?.error || 'Failed to remove user');
+      notify(getApiErrorMessage(err, 'Failed to remove user'));
     }
   };
 
@@ -256,7 +257,7 @@ const UserManagementPage = () => {
       fetchUsers();
     } catch (err) {
       console.error(err);
-      setAddUserError(err.response?.data?.error || err.response?.data?.message || 'Failed to create user');
+      setAddUserError(getApiErrorMessage(err, 'Failed to create user'));
     } finally {
       setAddingUser(false);
     }

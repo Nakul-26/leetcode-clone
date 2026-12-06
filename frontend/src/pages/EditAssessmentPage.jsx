@@ -47,7 +47,7 @@ const EditAssessmentPage = () => {
         });
         setProblems(problemsRes.data || []);
       } catch (err) {
-        setError(err.response?.data?.msg || 'Failed to fetch assessment data');
+        setError(getApiErrorMessage(err, 'Failed to fetch assessment data'));
       } finally {
         setLoading(false);
       }

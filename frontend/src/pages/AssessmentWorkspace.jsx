@@ -10,6 +10,7 @@ import { SUPPORTED_LANGUAGES } from '../utils/languages';
 import { applyDiagnosticMarkers, diagnosticsOf, jumpToLine } from '../utils/editorDiagnostics';
 import { defineModernDarkTheme, MONACO_EDITOR_OPTIONS } from '../utils/editorTheme';
 import { buildCustomTests, initialTestCases, emptyTestCase, isStdinProblem, MAX_CUSTOM_TESTS } from '../utils/buildCustomTests';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 // Function and stdin problems are both answered with code; mcq and subjective are not.
 const isCodingProblem = (p) => !['mcq', 'subjective'].includes(p?.problemType);
@@ -119,7 +120,7 @@ const AssessmentWorkspace = () => {
       navigate(`/assessment-attempt/${attemptId}/result`);
     } catch (err) {
       finishStartedRef.current = false;
-      setError(err.response?.data?.msg || 'Failed to submit assessment');
+      setError(getApiErrorMessage(err, 'Failed to submit assessment'));
     }
   }, [attemptId, navigate]);
 
@@ -233,7 +234,7 @@ const AssessmentWorkspace = () => {
         setTimeLeft(remaining);
 
       } catch (err) {
-        setError(err.response?.data?.msg || 'Failed to load assessment workspace');
+        setError(getApiErrorMessage(err, 'Failed to load assessment workspace'));
       } finally {
         setLoading(false);
       }
@@ -707,7 +708,7 @@ const AssessmentWorkspace = () => {
         ...prev,
         [problemId]: {
           status: 'Error',
-          error: err.response?.data?.msg || 'Connection failed. Submit again to safely recover this same submission.'
+          error: err.response?.data?.msg || err.response?.data?.message || 'Connection failed. Submit again to safely recover this same submission.'
         }
       }));
     }

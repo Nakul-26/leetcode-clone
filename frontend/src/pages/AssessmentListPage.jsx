@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, ChevronRight, Calendar } from 'lucide-react';
 import { assessments } from '../api';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const AssessmentListPage = () => {
   const [assessmentList, setAssessmentList] = useState([]);
@@ -14,7 +15,7 @@ const AssessmentListPage = () => {
         const res = await assessments.list();
         setAssessmentList(res.data);
       } catch (err) {
-        setError(err.response?.data?.msg || 'Failed to fetch assessments');
+        setError(getApiErrorMessage(err, 'Failed to fetch assessments'));
       } finally {
         setLoading(false);
       }

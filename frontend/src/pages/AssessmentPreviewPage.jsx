@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Eye, Calendar, Clock, Code2, CheckCircle2, ChevronLeft, ShieldCheck, ListChecks, Award } from 'lucide-react';
 import { assessments } from '../api';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const AssessmentPreviewPage = () => {
   const { id } = useParams();
@@ -15,7 +16,7 @@ const AssessmentPreviewPage = () => {
         const res = await assessments.get(id);
         setAssessment(res.data);
       } catch (err) {
-        setError(err.response?.data?.msg || 'Failed to fetch assessment details');
+        setError(getApiErrorMessage(err, 'Failed to fetch assessment details'));
       } finally {
         setLoading(false);
       }

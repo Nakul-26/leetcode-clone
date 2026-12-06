@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { assessments } from '../api';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const AssessmentResultPage = () => {
   const { attemptId } = useParams();
@@ -26,7 +27,7 @@ const AssessmentResultPage = () => {
         setSubmissions(submissionsRes.data);
 
       } catch (err) {
-        setError(err.response?.data?.msg || 'Failed to load result');
+        setError(getApiErrorMessage(err, 'Failed to load result'));
       } finally {
         setLoading(false);
       }
@@ -57,7 +58,7 @@ const AssessmentResultPage = () => {
       const res = await assessments.raiseChallenge(attemptId, challengeReason.trim());
       setAttempt(res.data);
     } catch (err) {
-      setChallengeError(err.response?.data?.msg || 'Failed to submit challenge');
+      setChallengeError(getApiErrorMessage(err, 'Failed to submit challenge'));
     } finally {
       setSubmittingChallenge(false);
     }

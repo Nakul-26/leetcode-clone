@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { questions } from '../api';
 import { notify } from '../utils/notify';
+import { getApiErrorMessage } from '../utils/assessmentForm';
 
 const QuestionBankPage = ({ user }) => {
   const navigate = useNavigate();
@@ -46,7 +47,7 @@ const QuestionBankPage = ({ user }) => {
       await questions.delete(id);
       fetchQuestions();
     } catch (err) {
-      notify(err.response?.data?.msg || 'Failed to delete');
+      notify(getApiErrorMessage(err, 'Failed to delete'));
     }
   };
 
