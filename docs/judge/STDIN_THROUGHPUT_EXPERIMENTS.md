@@ -172,3 +172,26 @@ Java only, 10 cases per program, 60 s ramp, `wait_ms=10000`, 1 s polling. Deploy
 Before (same shape): 800 offered gave 592/min. The ceiling is now ~1,100 programs/min (about 1.9x), and 800/min is served without queueing. No failures, retries or lost submissions.
 
 Caveat (added 2026-12-06 11:35 UTC): deploy4 is shared. A foreign job (`necro-video/tts-test`, ~1,000% CPU) started on it around 11:12 UTC, after the 800/min step and during the 1,200 and 1,600 steps, and the host load was ~12 on 12 CPUs. Treat the 1,200 and 1,600 rows, and the ~1,100/min ceiling, as measured under noise (the true ceiling is probably higher); the 100 and 800 rows are clean. The stage timings captured afterwards (Java/Python/C++ at 300/min, load ~12) are inflated and were not used. Repeat the Java 1,200/1,600 steps and the stage capture on a quiet host.
+
+### Java re-measured on a quiet host (2026-12-06 13:00-13:15 UTC, deploy4 load < 1 before each run)
+
+Replaces the 1,200 and 1,600 rows above (the foreign job had finished). Same shape: Java only, 10 cases, 60 s ramp.
+
+| Offered/min | Completed/min | Passed | e2e p50 / p95 |
+|---|---|---|---|
+| 1,200 | 1,187 | 1,200/1,200 | 0.6 s / 1.0 s |
+| 1,600 | 1,571 | 1,600/1,600 | 1.6 s / 2.3 s |
+| 2,200 | 1,674 | 2,200/2,200 | 9.9 s / 17.3 s |
+| 3,000 | 1,696 | 3,000/3,000 | 23.5 s / 42.9 s |
+
+The Java ceiling with the one-JVM runner is ~1,700 programs/min (was ~590, about 2.9x), the same as Python. Nothing lost, no retries.
+
+Judge stage averages per submission at 300/min, 10 cases, quiet host (deploy4's half, n=150 each; stages nest):
+
+| Language | delivery | execute_tests | compile | upload | reset/release | store/notify | queue age |
+|---|---|---|---|---|---|---|---|
+| Java | 495 ms | 405 | 72 | 40 | 12 | 5 | 2.3 |
+| Python | 259 ms | 249 | - | - | 5 | 4 | 2.2 |
+| C++ | 365 ms | 55 | 302 | - | 4 | 4 | 1.8 |
+
+Queueing is not a cost at these rates (about 2 ms). Python spends its time starting 10 interpreters (about 25 ms each); Java's remaining cost is in execution (one JVM start plus 10 cases); C++ is compile-dominated.
