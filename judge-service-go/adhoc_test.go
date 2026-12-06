@@ -171,7 +171,7 @@ func TestCompiledStdinLanguagesOptimise(t *testing.T) {
 	stdinFlags := strings.Join(stdinCpp.(interface{ CompileCommand() []string }).CompileCommand(), " ")
 	// Function mode runs g++ through sh too (it links the prebuilt judge I/O object when the image
 	// has a matching one). -D and -pipe do not affect the precompiled header.
-	if !strings.Contains(fnFlags, "exec g++ -std=gnu++20 -O2 -o ") || !strings.Contains(fnFlags, "exec g++ -std=gnu++20 -O2 -DJUDGE_IO_PREBUILT -o ") ||
+	if !strings.Contains(fnFlags, "exec g++ -std=gnu++20 -O2 $LD -o ") || !strings.Contains(fnFlags, "exec g++ -std=gnu++20 -O2 $LD -DJUDGE_IO_PREBUILT -o ") ||
 		!strings.Contains(stdinFlags, "g++ -pipe -std=gnu++20 -O2 ") ||
 		gxxFlagRe.MatchString(strings.ReplaceAll(fnFlags, "-std=gnu++20 ", "")) || gxxFlagRe.MatchString(strings.ReplaceAll(stdinFlags, "-std=gnu++20 ", "")) {
 		t.Errorf("cpp function-mode compile %q and stdin mode %q must both use C++20 and -O2", fnFlags, stdinFlags)
