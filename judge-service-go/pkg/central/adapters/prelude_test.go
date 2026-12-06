@@ -240,3 +240,29 @@ func TestCppGoldLinkerIsProbed(t *testing.T) {
 		}
 	}
 }
+
+// The one-JVM Java runner is off by default, and when on it falls through to the per-case script
+// in an image without the launcher.
+func TestJavaOneJVMRunnerScript(t *testing.T) {
+	base := "BASE-SCRIPT"
+	t.Setenv("JUDGE_JAVA_ONE_JVM", "")
+	if got := StdinRunnerScript("java", base); got != base {
+		t.Errorf("off by default: got %q", got)
+	}
+	t.Setenv("JUDGE_JAVA_ONE_JVM", "true")
+	if got := StdinRunnerScript("python", base); got != base {
+		t.Errorf("only Java uses it: got %q", got)
+	}
+	got := StdinRunnerScript("java", base)
+	for _, want := range []string{"JudgeRunner.class", "exec java", `JudgeRunner "$1" "$2" "$3" "$4" Main`, "-XX:+UseSerialGC"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("script is missing %q:\n%s", want, got)
+		}
+	}
+	if !strings.HasSuffix(got, "\nfi\n"+base) {
+		t.Errorf("must fall through to the per-case script when the launcher is missing:\n%s", got)
+	}
+	if strings.Contains(got, "SharedArchiveFile") {
+		t.Errorf("the run archive needs a classpath starting with gson.jar and ., which the launcher's is not")
+	}
+}

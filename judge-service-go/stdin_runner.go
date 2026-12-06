@@ -132,7 +132,7 @@ func runSubmissionStdinDetailed(ctx context.Context, exec *executor.Executor, po
 	}
 	if batched {
 		launch := func(runCtx context.Context, rest models.Problem, offset int, runTimeout time.Duration) (*executor.ExecStream, error) {
-			cmd := append([]string{"sh", "-c", stdinRunnerScript, "judge-runner",
+			cmd := append([]string{"sh", "-c", adapters.StdinRunnerScript(submissionMsg.Language, stdinRunnerScript), "judge-runner",
 				strconv.Itoa(offset + 1), strconv.Itoa(offset + len(rest.TestCases)),
 				strconv.Itoa(maxTestOutputBytes + 1), strconv.Itoa(maxLogOutputBytes)}, runCmd...)
 			var files []string

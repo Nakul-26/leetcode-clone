@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"judge-service-go/pkg/models"
 	"judge-service-go/pkg/workspace"
@@ -119,4 +120,33 @@ func (JavaAdapter) RunCommand(inputB64 string) []string {
 
 func (JavaAdapter) BatchRunCommand(testsB64 string) []string {
 	return javaHarnessRunCommand(javaHarnessBatch, testsB64)
+}
+
+// javaRunnerDir holds the launcher class (environments/java/runner/JudgeRunner.java) that runs
+// all of a stdin submission's cases in one JVM.
+const javaRunnerDir = "/opt/judge-java/runner"
+
+// javaOneJVMEnabled reads JUDGE_JAVA_ONE_JVM on every call so tests can switch it.
+func javaOneJVMEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("JUDGE_JAVA_ONE_JVM"))) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
+}
+
+// StdinRunnerScript is the script a stdin submission's cases run under. It is base (one process
+// per case) unless the language is Java, JUDGE_JAVA_ONE_JVM is on and the image has the
+// launcher: then one JVM runs every case (about 100 ms of start-up saved per case, with the JIT
+// staying warm), speaking the same result protocol. The class loader, System.in/out/err, exit
+// code and thread group are per case; see JudgeRunner.java. An image without the launcher
+// falls through to base, so an older image keeps working.
+func StdinRunnerScript(language, base string) string {
+	if language != "java" || !javaOneJVMEnabled() {
+		return base
+	}
+	return `if [ -f ` + javaRunnerDir + `/JudgeRunner.class ]; then
+	exec java ` + jvmHeapFlag + ` -XX:+UseSerialGC -Xshare:auto -cp /usr/share/java/gson.jar:` + javaRunnerDir + ` JudgeRunner "$1" "$2" "$3" "$4" Main
+fi
+` + base
 }

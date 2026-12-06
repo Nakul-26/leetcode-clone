@@ -145,3 +145,15 @@ C++ only, 10 cases per program, 60 s ramp, `wait_ms=10000`, 1 s polling. Both `J
 | 1,600 | 1,325 | 1,600/1,600 | 8.1 s / 12.1 s |
 
 Before (same shape): 900 offered gave 750/min and 1,200 offered gave 775/min. The ceiling is now at least ~1,300 programs/min (about 1.7x), and 1,200/min is still served without queueing. No failures, retries or lost submissions.
+
+### Java: one JVM per submission (2026-12-06)
+
+Cause of the Java ceiling (~590 programs/min): `stdinRunnerScript` runs all cases in one exec but starts a new `java` process per case, about 100 ms each on one core. Function-mode Java already runs every case in one JVM (the batch harness).
+
+JVM flag experiments (deploy4, 1 CPU, 40 runs each, 10-case-sized program): only `-XX:TieredStopAtLevel=1` helps (106 -> 78 ms) and it makes a 0.6 s CPU-heavy program 17% slower, so it is not used (exam problems are complex). Code-cache flags, `-XX:-UsePerfData`, `-Xss`, `CICompilerCount` and no-verify changed nothing. The class-data archive works (738 of 756 classes shared) but the JDK's default archive covers almost the same classes (748 of 780), so a run without it is no slower.
+
+`environments/java/runner/JudgeRunner.java` runs the cases of a stdin submission in one JVM and prints the same result lines as the script. Per case it gives a fresh class loader (static fields start clean), System.in/out/err on the case's input and capture buffers, a thread group (non-daemon threads are waited for, leftovers stopped), the exit code a separate JVM would report (uncaught exception 1, `System.exit(n)` n, output past the cap 141), and restores locale, time zone and system properties. A JVM that dies (halt, OOM kill, a case past its time limit) ends the run and the judge's existing resume logic starts a new one after that test. Off by default: `JUDGE_JAVA_ONE_JVM=true`, and needs a `judge-java-env` image built from this commit (an older image falls back to one JVM per case).
+
+Checked on deploy4 against one `java` per case on 10 programs (echo, statics, `System.exit(3)`, uncaught exception with stack trace, a thread outliving main, BufferedReader and stderr, locale and property changes, a second class with statics, a non-public Main calling `Runtime.exit(0)`, StackOverflowError caught): stdout, stderr and exit codes identical, stack traces included. Endless output is cut at the cap with exit 141.
+
+Known differences: a shutdown hook registered by student code runs when the runner exits, not after its own case; code that replaces the security manager can make `System.exit` end the whole run (the judge then reruns the remaining cases).
