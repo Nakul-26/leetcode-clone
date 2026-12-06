@@ -62,7 +62,9 @@ RUN for h in single batch; do \
 # all of a submission's cases in one JVM instead of one JVM per case. Used only when the judge
 # runs with that flag on; the build fails if the class is missing.
 COPY environments/java/runner/JudgeRunner.java /opt/judge-java/runner-src/JudgeRunner.java
-RUN javac -d /opt/judge-java/runner /opt/judge-java/runner-src/JudgeRunner.java \n    && test -f /opt/judge-java/runner/JudgeRunner.class \n    && rm -rf /opt/judge-java/runner-src && chmod -R a+rX /opt/judge-java/runner
+RUN javac -d /opt/judge-java/runner /opt/judge-java/runner-src/JudgeRunner.java \
+    && test -f /opt/judge-java/runner/JudgeRunner.class \
+    && rm -rf /opt/judge-java/runner-src && chmod -R a+rX /opt/judge-java/runner
 
 # The resident Java compiler (pkg/compilesvc), run in a compiler container of its own.
 COPY environments/java/compile-server/CompileServer.java /opt/judge-java/compile-server-src/CompileServer.java
