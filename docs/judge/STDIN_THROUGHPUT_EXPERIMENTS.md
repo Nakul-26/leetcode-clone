@@ -133,3 +133,15 @@ Link only: bfd 45 ms, gold 14 ms, lld 25 ms. Full compile+link with the header u
 Adopted gold: the C++ image installs `binutils-gold`, and both compile commands add
 `-fuse-ld=gold` only when `/usr/bin/ld.gold` exists (`cppGoldProbe`), so older images are
 unchanged. It needs no env flag; it takes effect when the C++ image is rebuilt.
+
+### C++ capacity after header unit + gold (2026-12-06, deploy4 testing worker)
+
+C++ only, 10 cases per program, 60 s ramp, `wait_ms=10000`, 1 s polling. Both `JUDGE_CPP_HEADER_UNIT=true` and the gold image were on (deploy4; deploy2 was not checked).
+
+| Offered/min | Completed/min | Passed | e2e p50 / p95 |
+|---|---|---|---|
+| 900 | 883 | 900/900 | 1.2 s / 1.4 s |
+| 1,200 | 1,176 | 1,200/1,200 | 1.2 s / 1.5 s |
+| 1,600 | 1,325 | 1,600/1,600 | 8.1 s / 12.1 s |
+
+Before (same shape): 900 offered gave 750/min and 1,200 offered gave 775/min. The ceiling is now at least ~1,300 programs/min (about 1.7x), and 1,200/min is still served without queueing. No failures, retries or lost submissions.
