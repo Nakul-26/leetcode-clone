@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Plus, Edit2, Trash2, Users, Building2, AlertCircle } from 'lucide-react';
 import { drives } from '../api';
 import { getApiErrorMessage } from '../utils/assessmentForm';
+import { notify } from '../utils/notify';
 
 const STATUS_STYLES = {
   Draft: { color: 'var(--warning)', bg: 'rgba(245, 158, 11, 0.1)' },
@@ -36,7 +37,7 @@ const DriveManagementPage = () => {
         await drives.delete(id);
         fetchDrives();
       } catch (err) {
-        alert(getApiErrorMessage(err, 'Failed to delete drive'));
+        notify(getApiErrorMessage(err, 'Failed to delete drive'));
       }
     }
   };

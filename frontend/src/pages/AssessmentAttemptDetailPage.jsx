@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Play, AlertTriangle, CheckCircle2, Clipboard, Code2, Hourglass, MonitorOff, EyeOff, RefreshCw, Info } from 'lucide-react';
 import api, { assessments } from '../api';
+import { notify } from '../utils/notify';
 
 const AssessmentAttemptDetailPage = () => {
   const { attemptId } = useParams();
@@ -39,7 +40,7 @@ const AssessmentAttemptDetailPage = () => {
     }
     try {
       await api.post(`/api/v1/admin/rejudge/submission/${submissionId}`);
-      alert("Rejudging scheduled. Refreshing results...");
+      notify("Rejudging scheduled. Refreshing results...");
       
       setSubmissions(prev => prev.map(s => s._id === submissionId ? { ...s, status: 'Pending' } : s));
       if (selectedSubmission?._id === submissionId) {
@@ -59,7 +60,7 @@ const AssessmentAttemptDetailPage = () => {
         }
       }, 3000);
     } catch (err) {
-      alert(err.response?.data?.error || "Failed to trigger rejudge");
+      notify(err.response?.data?.error || "Failed to trigger rejudge");
     }
   };
 

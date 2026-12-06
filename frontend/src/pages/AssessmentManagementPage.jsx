@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Edit2, Trash2, Users, Calendar, AlertCircle, Settings, Eye } from 'lucide-react';
 import { assessments } from '../api';
+import { notify } from '../utils/notify';
 
 const AssessmentManagementPage = () => {
   const [assessmentList, setAssessmentList] = useState([]);
@@ -29,7 +30,7 @@ const AssessmentManagementPage = () => {
         await assessments.delete(id);
         fetchAssessments();
       } catch (err) {
-        alert(err.response?.data?.msg || 'Failed to delete assessment');
+        notify(err.response?.data?.msg || 'Failed to delete assessment');
       }
     }
   };

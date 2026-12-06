@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Circle, XCircle, LogOut } from 'lucide-react';
 import { drives } from '../api';
 import { getApiErrorMessage } from '../utils/assessmentForm';
+import { notify } from '../utils/notify';
 
 const ROUND_ICON = {
   Pass: <CheckCircle2 size={18} color="var(--success)" />,
@@ -44,7 +45,7 @@ const DriveDetailPage = () => {
       await drives.withdraw(candidacy._id);
       fetchData();
     } catch (err) {
-      alert(getApiErrorMessage(err, 'Failed to withdraw'));
+      notify(getApiErrorMessage(err, 'Failed to withdraw'));
     } finally {
       setWithdrawing(false);
     }

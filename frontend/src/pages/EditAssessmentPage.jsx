@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api, { assessments } from '../api';
 import { getApiErrorMessage, validateAssessmentForm } from '../utils/assessmentForm';
+import { notify } from '../utils/notify';
 
 const LANGS = ['python', 'javascript', 'typescript', 'java', 'cpp', 'c', 'csharp', 'go', 'ruby', 'php', 'kotlin', 'rust'];
 
@@ -69,7 +70,7 @@ const EditAssessmentPage = () => {
   const addProblemToAssessment = () => {
     if (!selectedProblemId) return;
     if (formData.problems.some(p => p.problemId === selectedProblemId)) {
-      alert('Problem already added');
+      notify('Problem already added');
       return;
     }
 

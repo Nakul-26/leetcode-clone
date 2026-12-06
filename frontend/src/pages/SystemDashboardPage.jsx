@@ -3,6 +3,7 @@ import { Activity, Server, Database, Users, Code2, RefreshCw, AlertCircle, BookO
 import { Link } from 'react-router-dom';
 import { admin, submissions, system } from '../api';
 import LanguageStatsCard from '../components/LanguageStatsCard';
+import { notify } from '../utils/notify';
 
 function formatTimestamp(ts) {
   if (!ts) return 'N/A';
@@ -72,10 +73,10 @@ const SystemDashboardPage = ({ user }) => {
         message: bannerMessage,
         type: bannerType
       });
-      alert("Incident banner updated successfully!");
+      notify("Incident banner updated successfully!");
       window.dispatchEvent(new Event("refresh-banner"));
     } catch (err) {
-      alert(err.response?.data?.error || "Failed to update incident banner");
+      notify(err.response?.data?.error || "Failed to update incident banner");
     } finally {
       setBannerSaving(false);
     }
@@ -94,7 +95,7 @@ const SystemDashboardPage = ({ user }) => {
       link.remove();
     } catch (err) {
       console.error("Failed to download database backup", err);
-      alert("Failed to download database backup.");
+      notify("Failed to download database backup.");
     } finally {
       setBackupLoading(false);
     }

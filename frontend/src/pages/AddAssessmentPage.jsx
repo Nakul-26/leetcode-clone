@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api, { assessments } from '../api';
 import { getApiErrorMessage, validateAssessmentForm } from '../utils/assessmentForm';
+import { notify } from '../utils/notify';
 
 const AddAssessmentPage = () => {
   const navigate = useNavigate();
@@ -51,7 +52,7 @@ const AddAssessmentPage = () => {
   const addProblemToAssessment = () => {
     if (!selectedProblemId) return;
     if (formData.problems.some(p => p.problemId === selectedProblemId)) {
-      alert('Problem already added');
+      notify('Problem already added');
       return;
     }
 

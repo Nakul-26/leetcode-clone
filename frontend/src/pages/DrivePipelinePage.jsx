@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, UserPlus, Wand2, Check, X, ArrowRight, LogOut, CalendarPlus } from 'lucide-react';
 import { drives, admin, interviewSlots } from '../api';
 import { getApiErrorMessage } from '../utils/assessmentForm';
+import { notify } from '../utils/notify';
 
 const COLUMNS = ['Applied', 'InProgress', 'RoundPassed', 'RoundFailed', 'Selected', 'Rejected', 'Withdrawn'];
 
@@ -62,7 +63,7 @@ const DrivePipelinePage = () => {
       const res = await admin.listUsers({ role: 'student', limit: 500 });
       setStudents(res.data.users);
     } catch (err) {
-      alert(getApiErrorMessage(err, 'Failed to load students'));
+      notify(getApiErrorMessage(err, 'Failed to load students'));
     }
   };
 
@@ -82,7 +83,7 @@ const DrivePipelinePage = () => {
       setSelectedStudentIds(new Set());
       fetchData();
     } catch (err) {
-      alert(getApiErrorMessage(err, 'Failed to enroll students'));
+      notify(getApiErrorMessage(err, 'Failed to enroll students'));
     } finally {
       setEnrolling(false);
     }
@@ -93,10 +94,10 @@ const DrivePipelinePage = () => {
     setEnrolling(true);
     try {
       const res = await drives.enrollEligible(id);
-      alert(`Enrolled ${res.data.enrolled} student(s). Skipped ${res.data.skipped} (already enrolled).`);
+      notify(`Enrolled ${res.data.enrolled} student(s). Skipped ${res.data.skipped} (already enrolled).`);
       fetchData();
     } catch (err) {
-      alert(getApiErrorMessage(err, 'Failed to auto-enroll students'));
+      notify(getApiErrorMessage(err, 'Failed to auto-enroll students'));
     } finally {
       setEnrolling(false);
     }
@@ -108,7 +109,7 @@ const DrivePipelinePage = () => {
       await fn();
       fetchData();
     } catch (err) {
-      alert(getApiErrorMessage(err, 'Action failed'));
+      notify(getApiErrorMessage(err, 'Action failed'));
     } finally {
       setBusyId(null);
     }

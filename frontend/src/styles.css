@@ -501,12 +501,21 @@ input:focus, textarea:focus, select:focus {
 }
 
 .ide-tab {
+  /* A button (keyboard and screen-reader reachable); reset its default look. */
+  background: none;
+  border: none;
+  font-family: inherit;
   padding: 12px 20px;
   font-size: 0.85rem;
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
   border-bottom: 2px solid transparent;
+}
+
+.ide-tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 
 .ide-tab.active {
@@ -1384,3 +1393,41 @@ nav a.role-badge {
   .profile-rows { grid-template-columns: 1fr; gap: 2px; }
   .profile-rows dd { margin-bottom: var(--sp-2); }
 }
+
+/* Toasts raised by notify() (components/ToastHost.jsx) */
+.toast-host {
+  position: fixed;
+  right: var(--sp-4, 16px);
+  bottom: var(--sp-4, 16px);
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2, 8px);
+  max-width: min(420px, calc(100vw - 32px));
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3, 12px);
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-bright);
+  border-left: 4px solid var(--success);
+  background: var(--surface-hover);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.toast-error { border-left-color: var(--error); }
+.toast-message { flex: 1; overflow-wrap: anywhere; }
+.toast-close {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.toast-close:hover { color: var(--text); }

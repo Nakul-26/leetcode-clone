@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Users, Upload, CheckCircle, AlertCircle, Trash2, UserPlus, FileText, Download, Search, Key, Shield, User as UserIcon, Filter, FileSpreadsheet } from 'lucide-react';
 import { readWorkbookRows, downloadAoaAsExcel, downloadRowsAsExcel } from '../utils/excel';
 import { admin } from '../api';
+import { notify } from '../utils/notify';
 
 const NEW_USER_DEFAULTS = { name: '', email: '', password: '', role: 'student', usn: '', section: '' };
 
@@ -219,10 +220,10 @@ const UserManagementPage = () => {
 
     try {
       await admin.resetPassword(userId, newPass);
-      alert('Password reset successfully');
+      notify('Password reset successfully');
     } catch (err) {
       console.error(err);
-      alert(err.response?.data?.error || 'Failed to reset password');
+      notify(err.response?.data?.error || 'Failed to reset password');
     }
   };
 
@@ -234,7 +235,7 @@ const UserManagementPage = () => {
       fetchUsers();
     } catch (err) {
       console.error(err);
-      alert(err.response?.data?.error || 'Failed to remove user');
+      notify(err.response?.data?.error || 'Failed to remove user');
     }
   };
 

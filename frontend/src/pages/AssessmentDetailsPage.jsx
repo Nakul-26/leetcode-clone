@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Play, Calendar, Clock, Code2, AlertTriangle, ChevronLeft, CheckCircle2, ExternalLink, ShieldCheck, ListChecks, Award, Eye } from 'lucide-react';
 import { assessments } from '../api';
+import { notify } from '../utils/notify';
 
 const AssessmentDetailsPage = ({ user }) => {
   const { id } = useParams();
@@ -45,7 +46,7 @@ const AssessmentDetailsPage = ({ user }) => {
           : `/assessment-attempt/${attempt._id}/result`
       );
     } catch (err) {
-      alert(err.response?.data?.msg || 'Failed to start assessment');
+      notify(err.response?.data?.msg || 'Failed to start assessment');
     } finally {
       setStarting(false);
     }
@@ -81,12 +82,12 @@ const AssessmentDetailsPage = ({ user }) => {
         await el.requestFullscreen();
         // if requestFullscreen resolves but event not yet fired, handler will trigger
       } else {
-        alert('Fullscreen API not supported by your browser. Please use a browser that supports fullscreen to start the assessment.');
+        notify('Fullscreen API not supported by your browser. Please use a browser that supports fullscreen to start the assessment.');
       }
     } catch {
       // user likely denied or request failed
       document.removeEventListener('fullscreenchange', onFsChange);
-      alert('Unable to enter fullscreen. Please try again.');
+      notify('Unable to enter fullscreen. Please try again.');
     } finally {
       setFsPending(false);
     }

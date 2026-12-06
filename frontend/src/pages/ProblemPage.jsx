@@ -263,13 +263,13 @@ const ProblemPage = ({ user }) => {
       <div className="ide-layout fade-in" style={{ flex: 1 }}>
       {/* Left Panel: Problem Info */}
       <div className="ide-panel-left">
-        <div className="ide-tabs">
-          <div className={`ide-tab ${activeTab === 'description' ? 'active' : ''}`} onClick={() => setActiveTab('description')}>
+        <div className="ide-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={activeTab === 'description'} className={`ide-tab ${activeTab === 'description' ? 'active' : ''}`} onClick={() => setActiveTab('description')}>
             <div className="flex-center gap-2"><Info size={16} /> Description</div>
-          </div>
-          <div className={`ide-tab ${activeTab === 'submissions' ? 'active' : ''}`} onClick={() => setActiveTab('submissions')}>
+          </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'submissions'} className={`ide-tab ${activeTab === 'submissions' ? 'active' : ''}`} onClick={() => setActiveTab('submissions')}>
             <div className="flex-center gap-2"><History size={16} /> Submissions</div>
-          </div>
+          </button>
         </div>
 
         <div className="ide-content">

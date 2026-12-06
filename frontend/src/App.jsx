@@ -41,6 +41,7 @@ import UserManagementPage from './pages/UserManagementPage';
 import ProfilePage from './pages/ProfilePage';
 import { auth, system } from './api';
 import { roleInfo } from './utils/roles';
+import ToastHost from './components/ToastHost';
 
 function AppContent() {
     const navigate = useNavigate();
@@ -198,6 +199,7 @@ function AppContent() {
 
     return (
         <>
+            <ToastHost />
             {banner && (
                 <div className={`system-incident-banner banner-${banner.type}`} style={{
                     backgroundColor: banner.type === 'error' ? 'var(--error)' : banner.type === 'warning' ? 'var(--warning)' : 'var(--primary)',

@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Download, Users, CheckCircle, Clock, AlertCircle, Search, RefreshCw, BarChart3, ChevronRight, FileSpreadsheet, MonitorOff, Copy, ClipboardPaste, Maximize, AlertTriangle, Trophy, Megaphone, Lock, Unlock, PenLine } from 'lucide-react';
 import { downloadRowsAsExcel } from '../utils/excel';
 import api, { assessments } from '../api';
+import { notify } from '../utils/notify';
 
 const AssessmentResultsPage = () => {
   const { id } = useParams();
@@ -49,7 +50,7 @@ const AssessmentResultsPage = () => {
       setAnnouncementText('');
       fetchData(true);
     } catch (err) {
-      alert(err.response?.data?.msg || 'Failed to send announcement');
+      notify(err.response?.data?.msg || 'Failed to send announcement');
     }
   };
 
@@ -60,10 +61,10 @@ const AssessmentResultsPage = () => {
     try {
       setRefreshing(true);
       await api.post(`/api/v1/admin/rejudge/assessment/${id}`);
-      alert("Rejudging scheduled successfully for all submissions. Dashboard stats will refresh dynamically as tests complete.");
+      notify("Rejudging scheduled successfully for all submissions. Dashboard stats will refresh dynamically as tests complete.");
       fetchData(true);
     } catch (err) {
-      alert(err.response?.data?.error || "Failed to trigger rejudge");
+      notify(err.response?.data?.error || "Failed to trigger rejudge");
     } finally {
       setRefreshing(false);
     }
@@ -76,10 +77,10 @@ const AssessmentResultsPage = () => {
     try {
       setRefreshing(true);
       await api.post(`/api/v1/admin/rejudge/problem/${problemId}?assessmentId=${id}`);
-      alert(`Rejudging scheduled successfully for challenge: ${problemTitle}.`);
+      notify(`Rejudging scheduled successfully for challenge: ${problemTitle}.`);
       fetchData(true);
     } catch (err) {
-      alert(err.response?.data?.error || "Failed to trigger rejudge");
+      notify(err.response?.data?.error || "Failed to trigger rejudge");
     } finally {
       setRefreshing(false);
     }
@@ -100,10 +101,10 @@ const AssessmentResultsPage = () => {
       } else {
         await assessments.unlock(id);
       }
-      alert(`Assessment ${isLocking ? 'locked' : 'unlocked'} successfully.`);
+      notify(`Assessment ${isLocking ? 'locked' : 'unlocked'} successfully.`);
       fetchData(true);
     } catch (err) {
-      alert(err.response?.data?.msg || `Failed to ${isLocking ? 'lock' : 'unlock'} assessment`);
+      notify(err.response?.data?.msg || `Failed to ${isLocking ? 'lock' : 'unlock'} assessment`);
     } finally {
       setRefreshing(false);
     }
@@ -114,17 +115,17 @@ const AssessmentResultsPage = () => {
     if (minsStr === null) return;
     const mins = parseInt(minsStr, 10);
     if (isNaN(mins) || mins <= 0) {
-      alert("Please enter a valid positive number of minutes.");
+      notify("Please enter a valid positive number of minutes.");
       return;
     }
 
     try {
       setRefreshing(true);
       await assessments.addGraceTime(attemptId, mins);
-      alert(`Successfully added +${mins} minutes of grace time to ${studentName}.`);
+      notify(`Successfully added +${mins} minutes of grace time to ${studentName}.`);
       fetchData(true);
     } catch (err) {
-      alert(err.response?.data?.msg || "Failed to add grace time");
+      notify(err.response?.data?.msg || "Failed to add grace time");
     } finally {
       setRefreshing(false);
     }
@@ -140,11 +141,11 @@ const AssessmentResultsPage = () => {
     setResolving(true);
     try {
       await assessments.resolveChallenge(selectedChallengeAttempt.attemptId, status, resolveComment);
-      alert(`Appeal successfully ${status.toLowerCase()}!`);
+      notify(`Appeal successfully ${status.toLowerCase()}!`);
       setSelectedChallengeAttempt(null);
       fetchData(true);
     } catch (err) {
-      alert(err.response?.data?.msg || `Failed to resolve challenge`);
+      notify(err.response?.data?.msg || `Failed to resolve challenge`);
     } finally {
       setResolving(false);
     }

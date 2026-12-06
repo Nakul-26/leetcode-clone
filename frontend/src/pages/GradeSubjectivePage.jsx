@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ChevronLeft, CheckCircle2, Loader2 } from 'lucide-react';
 import { assessments, submissions } from '../api';
+import { notify } from '../utils/notify';
 
 const GradeSubjectivePage = () => {
   const { id } = useParams();
@@ -45,7 +46,7 @@ const GradeSubjectivePage = () => {
     const draft = draftFor(submission._id);
     const score = Number(draft.score);
     if (!Number.isFinite(score) || score < 0) {
-      alert('Enter a valid non-negative score');
+      notify('Enter a valid non-negative score');
       return;
     }
     setSavingId(submission._id);
@@ -53,7 +54,7 @@ const GradeSubjectivePage = () => {
       await submissions.grade(submission._id, { score, feedback: draft.feedback || '' });
       setQueue((prev) => prev.filter((s) => s._id !== submission._id));
     } catch (err) {
-      alert(err.response?.data?.msg || 'Failed to save grade');
+      notify(err.response?.data?.msg || 'Failed to save grade');
     } finally {
       setSavingId(null);
     }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { questions } from '../api';
+import { notify } from '../utils/notify';
 
 const EditQuestionPage = () => {
   const { id } = useParams();
@@ -26,7 +27,7 @@ const EditQuestionPage = () => {
         setMemoryLimitMb(q.memoryLimitMb || 256);
       } catch (err) {
         console.error(err);
-        alert('Failed to load question');
+        notify('Failed to load question');
       } finally {
         setLoading(false);
       }
@@ -49,7 +50,7 @@ const EditQuestionPage = () => {
       navigate('/questions');
     } catch (err) {
       console.error(err);
-      alert(err.response?.data?.msg || 'Failed to update question');
+      notify(err.response?.data?.msg || 'Failed to update question');
     }
   };
 
