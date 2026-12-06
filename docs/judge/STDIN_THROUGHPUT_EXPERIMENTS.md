@@ -125,3 +125,11 @@ Semantics probe: a program with `#define int long long` before the include fails
 6. Profile C++ phases separately (PCH/header, optimization/codegen, link). Keep C++20, `-O2`, and the complete standard header. Do not change worker/compiler caps without host metrics and a matched mixed-language batch result.
 
 All experiments stay on the testing stack, with unique labels, hard request timeouts, unique-source traffic, and student programs in fresh existing sandboxes. Do not change production or Dokploy production settings. Java's resident compiler remains annotation-processing-disabled and never runs student code.
+
+### Linker (2026-12-06, deploy4, one core)
+
+Link only: bfd 45 ms, gold 14 ms, lld 25 ms. Full compile+link with the header unit: 254 / 224 /
+231 ms. Output identical on a simple program and on one with threads, math, exceptions and regex.
+Adopted gold: the C++ image installs `binutils-gold`, and both compile commands add
+`-fuse-ld=gold` only when `/usr/bin/ld.gold` exists (`cppGoldProbe`), so older images are
+unchanged. It needs no env flag; it takes effect when the C++ image is rebuilt.

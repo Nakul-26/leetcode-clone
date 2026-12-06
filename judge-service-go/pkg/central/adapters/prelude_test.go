@@ -96,7 +96,7 @@ func TestCppHeaderUnitScriptsWhenOn(t *testing.T) {
 	t.Setenv("JUDGE_CPP_HEADER_UNIT", "true")
 	stdin := cppStdinCompileScript()
 	for _, want := range []string{
-		"-fmodules-ts -fmodule-mapper=" + cppModuleMap, cppModuleCMI, "exec g++ -pipe -std=gnu++20 -O2 $MOD ",
+		"-fmodules-ts -fmodule-mapper=" + cppModuleMap, cppModuleCMI, "exec g++ -pipe -std=gnu++20 -O2 $LD $MOD ",
 		forceIncludeIfNeeded, "-o main main.cpp", "[ ! -s prelude.h ]", "(define|undef)",
 	} {
 		if !strings.Contains(stdin, want) {
@@ -104,7 +104,7 @@ func TestCppHeaderUnitScriptsWhenOn(t *testing.T) {
 		}
 	}
 	fn := (CppAdapter{}).CompileCommand()[2]
-	if strings.Count(fn, "-O2 $MOD") != 2 {
+	if strings.Count(fn, "-O2 $LD $MOD") != 2 {
 		t.Errorf("both function-mode g++ lines need $MOD:\n%s", fn)
 	}
 	if !strings.Contains(fn, `"$src"; then MOD=`) {
@@ -221,3 +221,22 @@ func TestPreludeOnlyForCompiledLanguagesItKnows(t *testing.T) {
 
 func javaSource(code string) string   { src, _ := WithPrelude("java", code); return src }
 func csharpSource(code string) string { src, _ := WithPrelude("csharp", code); return src }
+
+// Both C++ compile scripts must pass the gold flag only through the probe, so an image without
+// gold still compiles with the default linker.
+func TestCppGoldLinkerIsProbed(t *testing.T) {
+	for name, script := range map[string]string{
+		"stdin":    cppStdinCompileScript(),
+		"function": strings.Join(CppAdapter{}.CompileCommand(), "\n"),
+	} {
+		if !strings.Contains(script, `if [ -x /usr/bin/ld.gold ]; then LD="-fuse-ld=gold"; fi`) {
+			t.Errorf("%s compile has no gold probe:\n%s", name, script)
+		}
+		if strings.Contains(strings.ReplaceAll(script, `LD="-fuse-ld=gold"`, ""), "-fuse-ld") {
+			t.Errorf("%s compile hard-codes a linker flag:\n%s", name, script)
+		}
+		if !strings.Contains(script, "$LD") {
+			t.Errorf("%s compile never uses $LD:\n%s", name, script)
+		}
+	}
+}

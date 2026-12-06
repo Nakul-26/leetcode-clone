@@ -92,10 +92,10 @@ func (CppAdapter) CompileCommand() []string {
 		probe, mod = cppHeaderUnitProbe(`"$src"`, ""), " $MOD"
 	}
 	script := `out=$1; src=$2; sha=$3; shift 3
-` + probe + `if [ -f ` + cppJudgeIOObject + ` ] && [ -f ` + cppJudgeIOHash + ` ] && [ -f "$sha" ] && [ "$(cat "$sha")" = "$(cat ` + cppJudgeIOHash + `)" ]; then
-	exec g++ -std=gnu++20 -O2` + mod + ` -DJUDGE_IO_PREBUILT -o "$out" "$src" ` + cppJudgeIOObject + `
+` + cppGoldProbe + probe + `if [ -f ` + cppJudgeIOObject + ` ] && [ -f ` + cppJudgeIOHash + ` ] && [ -f "$sha" ] && [ "$(cat "$sha")" = "$(cat ` + cppJudgeIOHash + `)" ]; then
+	exec g++ -std=gnu++20 -O2 $LD` + mod + ` -DJUDGE_IO_PREBUILT -o "$out" "$src" ` + cppJudgeIOObject + `
 fi
-exec g++ -std=gnu++20 -O2` + mod + ` -o "$out" "$src"`
+exec g++ -std=gnu++20 -O2 $LD` + mod + ` -o "$out" "$src"`
 	return []string{"sh", "-c", script, "g++", "/app/main", "/app/main.cpp", "/app/judge-io.sha"}
 }
 

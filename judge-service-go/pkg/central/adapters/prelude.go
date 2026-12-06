@@ -273,7 +273,15 @@ func WithPrelude(language, code string) (source string, header string) {
 // compiler intermediates directly to the assembler instead of writing temporary files. A
 // bounded single-core profile showed a small, consistent improvement without changing flags
 // that determine C++ semantics or PCH compatibility.
-const cppStdinCompile = `exec g++ -pipe -std=gnu++20 -O2 ` + forceIncludeIfNeeded + ` -o main main.cpp`
+const cppStdinCompile = cppGoldProbe + `exec g++ -pipe -std=gnu++20 -O2 $LD ` + forceIncludeIfNeeded + ` -o main main.cpp`
+
+// cppGoldProbe sets LD to the gold linker flag when the image has gold, and to nothing
+// otherwise, so an older image compiles exactly as before. Measured 2026-12-06 on one core:
+// linking drops from 45 ms to 14 ms (254 -> 224 ms per compile, ~12%), with identical program
+// output; lld saved less (231 ms). Gold changes only how objects are linked, not the language.
+const cppGoldProbe = `LD=""
+if [ -x /usr/bin/ld.gold ]; then LD="-fuse-ld=gold"; fi
+`
 
 // Header unit for <bits/stdc++.h> (docs/judge/STDIN_THROUGHPUT_EXPERIMENTS.md, 2026-12-06).
 // Loading the image's 142 MB precompiled header is about 80% of a C++ compile; a GCC header
@@ -317,8 +325,8 @@ func cppStdinCompileScript() string {
 	if !cppHeaderUnitEnabled() {
 		return cppStdinCompile
 	}
-	return cppHeaderUnitProbe("main.cpp", ` && [ ! -s `+PreludeHeaderFile+` ]`) +
-		`exec g++ -pipe -std=gnu++20 -O2 $MOD ` + forceIncludeIfNeeded + ` -o main main.cpp`
+	return cppGoldProbe + cppHeaderUnitProbe("main.cpp", ` && [ ! -s `+PreludeHeaderFile+` ]`) +
+		`exec g++ -pipe -std=gnu++20 -O2 $LD $MOD ` + forceIncludeIfNeeded + ` -o main main.cpp`
 }
 
 // forceIncludeIfNeeded is the shell fragment that adds `-include prelude.h` only when the

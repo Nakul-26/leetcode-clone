@@ -9,9 +9,10 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /judge-agent ./cmd/judg
 
 FROM gcc:latest
 
-# Install nlohmann-json for the C++ wrapper harness
+# Install nlohmann-json for the C++ wrapper harness, plus the gold linker the compile commands use
+# when present (links in 14 ms instead of 45 ms; pkg/central/adapters/prelude.go)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends nlohmann-json3-dev \
+    && apt-get install -y --no-install-recommends nlohmann-json3-dev binutils-gold \
     && rm -rf /var/lib/apt/lists/*
 
 # Precompiled <bits/stdc++.h> (JUDGE_FIX_PLAN T7), built with the stdin-mode flags (-O2,
