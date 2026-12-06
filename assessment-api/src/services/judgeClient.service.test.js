@@ -63,6 +63,22 @@ describe('judgeFetch (M1)', () => {
     expect(global.fetch.mock.calls[0][0]).toMatch(/\/raw-run$/);
   });
 
+  it('sends X-Judge-Token over HTTP only when JUDGE_INTERNAL_TOKEN is set', async () => {
+    consumerCount = 0;
+    const { env } = await import('../config/env.js');
+    const before = env.JUDGE_INTERNAL_TOKEN;
+    try {
+      env.JUDGE_INTERNAL_TOKEN = '';
+      await judgeFetch('/raw-run', { body: '{}' });
+      expect(global.fetch.mock.calls[0][1].headers['X-Judge-Token']).toBeUndefined();
+      env.JUDGE_INTERNAL_TOKEN = 's3cret';
+      await judgeFetch('/raw-run', { body: '{}' });
+      expect(global.fetch.mock.calls[1][1].headers['X-Judge-Token']).toBe('s3cret');
+    } finally {
+      env.JUDGE_INTERNAL_TOKEN = before;
+    }
+  });
+
   it('uses HTTP when RabbitMQ is unreachable or JUDGE_RPC=off', async () => {
     brokerDown = true;
     expect(await (await judgeFetch('/run', { body: '{}' })).json()).toEqual({ status: 'via http' });

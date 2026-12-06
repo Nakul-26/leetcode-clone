@@ -17,6 +17,9 @@ export const env = {
   // built to talk to a GO Judge-style instance), not `x-service-key`.
   CODEASSESS_SHIM_KEY: process.env.CODEASSESS_SHIM_KEY || (process.env.NODE_ENV === "production" ? null : "codeassess_shim_secret"),
   JUDGE_SERVICE_URL: process.env.JUDGE_SERVICE_URL || "http://judge-service-go:8081",
+  // Shared secret for the judge's HTTP endpoints (/run, /raw-run, /stats), sent as X-Judge-Token.
+  // Empty = not sent, which is what a judge without the same variable expects.
+  JUDGE_INTERNAL_TOKEN: process.env.JUDGE_INTERNAL_TOKEN || "",
   // H5 fair-scheduling quota: submissions per college allowed within the rolling
   // window below, enforced in quota.service.js before a submission is queued.
   // Sized for inter-college fairness on a shared judge, not per-user throttling —

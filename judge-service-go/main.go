@@ -1721,7 +1721,7 @@ func startHealthServer(ctx context.Context, containerPool *pool.ContainerPool, p
 
 	server := &http.Server{
 		Addr:    ":" + port,
-		Handler: mux,
+		Handler: internalTokenGate(mux),
 	}
 
 	go func() {

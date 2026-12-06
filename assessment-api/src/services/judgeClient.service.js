@@ -140,7 +140,7 @@ export async function judgeFetch(path, { body, timeoutMs = DEFAULT_TIMEOUT_MS } 
   }
   return fetch(`${env.JUDGE_SERVICE_URL}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(env.JUDGE_INTERNAL_TOKEN ? { "X-Judge-Token": env.JUDGE_INTERNAL_TOKEN } : {}) },
     body,
     signal: AbortSignal.timeout(timeoutMs),
   });

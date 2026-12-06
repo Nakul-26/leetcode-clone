@@ -259,7 +259,9 @@ router.get("/system-stats", verifyToken, authorizeRoles("admin", "superadmin"), 
     let judgeHealth = "offline";
     try {
       // Use internal service name
-      const response = await fetch(`${env.JUDGE_SERVICE_URL}/stats`);
+      const response = await fetch(`${env.JUDGE_SERVICE_URL}/stats`, {
+        headers: env.JUDGE_INTERNAL_TOKEN ? { "X-Judge-Token": env.JUDGE_INTERNAL_TOKEN } : {}
+      });
       if (response.ok) {
         judgeStats = await response.json();
         judgeHealth = "healthy";
