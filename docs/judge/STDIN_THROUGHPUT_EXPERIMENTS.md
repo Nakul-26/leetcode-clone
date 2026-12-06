@@ -195,3 +195,11 @@ Judge stage averages per submission at 300/min, 10 cases, quiet host (deploy4's 
 | C++ | 365 ms | 55 | 302 | - | 4 | 4 | 1.8 |
 
 Queueing is not a cost at these rates (about 2 ms). Python spends its time starting 10 interpreters (about 25 ms each); Java's remaining cost is in execution (one JVM start plus 10 cases); C++ is compile-dominated.
+
+### Where the C++ compile stage goes (2026-12-06, deploy4 quiet host)
+
+Judge `compile` stage for C++ averages 302 ms (header unit + gold on). The same compile script run in a throwaway container with the pool's settings (1 CPU quota, read-only root, tmpfs /app, no network, caps dropped), 20 runs, minus the 50 ms a bare `docker exec` costs: judge script 228-233 ms; header unit without gold ~258 ms; neither ~390 ms. So about 230 ms is g++ itself (mostly importing the iostream closure from the header unit) and about 70 ms is the judge's own steps. One of those is the `docker update` that sets the memory limit before compiling (19 ms each, two per submission = 39 ms, one before compile and one before run); the rest is the upload and the exec round trip. The runtime is runc, not gVisor.
+
+### Python: where 25 ms per case goes (deploy4, one core, 10 cases, minus 51 ms of `docker exec`)
+
+Judge's stdinRunnerScript running `python3 solution.py` 10 times: ~150-165 ms. A bare shell loop of the same 10 runs: ~119 ms (interpreter start ~12 ms each). `python3 -S -E`: ~75 ms. `/bin/true` loop: ~1 ms. One interpreter running all 10 cases through `runpy`: ~21 ms. So the shell loop adds about 40 ms (head, base64, subshells) and interpreter start about 120 ms; a single long-lived interpreter that forks per case would remove most of the 120 and keep per-case process isolation.
