@@ -16,12 +16,14 @@ function ProblemListPage({ user }) {
   });
 
   const [apiError, setApiError] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   const canManage = user && (user.role === 'admin' || user.role === 'faculty' || user.role === 'superadmin');
   const isCollegeAdmin = user && (user.role === 'admin' || user.role === 'superadmin');
 
   useEffect(() => {
     setApiError(null);
+    setLoading(true);
     // Ignore a response that arrives after the filters have changed again: requests can finish
     // out of order, and the stale one used to overwrite the newer results.
     let cancelled = false;
@@ -35,12 +37,16 @@ function ProblemListPage({ user }) {
 
     api.get('/api/v1/problems', { params: activeFilters })
       .then(response => {
-        if (!cancelled) setProblems(response.data);
+        if (!cancelled) {
+          setProblems(response.data);
+          setLoading(false);
+        }
       })
       .catch(error => {
         if (cancelled) return;
         console.error('Error fetching problems:', error);
         setApiError(error.message || 'Unknown error');
+        setLoading(false);
       });
 
     return () => {
@@ -192,7 +198,11 @@ function ProblemListPage({ user }) {
               </div>
             </Link>
           );
-        }) : (
+        }) : loading ? (
+          <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '80px', color: 'var(--text-muted)' }} role="status">
+            Loading problems...
+          </div>
+        ) : apiError ? null : (
           <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '80px', background: 'var(--surface)', borderRadius: 'var(--radius-xl)', border: '1px dashed var(--border)' }}>
             <p style={{ color: 'var(--text-muted)', fontSize: '1.1rem' }}>No problems found matching your filters.</p>
             <button className="button button-outline mt-4" onClick={() => setFilters({ search: '', difficulty: '', tag: '' })}>Clear all filters</button>

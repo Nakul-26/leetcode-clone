@@ -11,6 +11,8 @@ const EditProblemPage = ({ user }) => {
   const { _id } = useParams();
   const navigate = useNavigate();
 
+  // The form shows nothing until the problem has arrived, so a blank default form is never editable.
+  const [loaded, setLoaded] = useState(false);
   const [formData, setFormData] = useState({
     problemType: 'function',
     title: '',
@@ -84,6 +86,7 @@ const EditProblemPage = ({ user }) => {
 
         setFormData(transformedData);
         setIsValidated(true); // Initially valid since it's already in the DB
+        setLoaded(true);
       } catch {
         setApiError('Error fetching problem for edit.');
       }
@@ -235,6 +238,12 @@ const EditProblemPage = ({ user }) => {
     // reset selector
     e.target.value = "";
   };
+
+  if (!loaded) {
+    return apiError
+      ? <div className="container" role="alert" style={{ padding: '80px', textAlign: 'center' }}>{apiError} <Link to="/problems">Back to problems</Link></div>
+      : <div className="container" role="status" style={{ padding: '80px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading problem...</div>;
+  }
 
   return (
     <div className="container">
