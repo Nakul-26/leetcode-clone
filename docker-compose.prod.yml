@@ -64,6 +64,10 @@
 #                          one JVM instead of one per case (about 100 ms saved per case). Needs a
 #                          judge-java-env image built from this commit or later; older images
 #                          keep one JVM per case.
+#   JUDGE_PY_FORK          (default: false) - true runs a stdin Python submission's cases from one
+#                          interpreter that forks per case (about 12 ms start-up and the shell loop
+#                          saved per case). Needs a judge-py-env image built from this commit or
+#                          later; older images keep one interpreter per case.
 #   JUDGE_ADAPTIVE_CONCURRENCY (default: false) — true grows the interactive workers past
 #                          JUDGE_INTERACTIVE_WORKERS, and lets each language's pool grow past its
 #                          JUDGE_POOL_MAX_<LANG>, while work waits and host CPU is under 85%;
@@ -413,6 +417,7 @@ services:
       JUDGE_AGENT_LANGS: ${JUDGE_AGENT_LANGS:-}
       JUDGE_CPP_HEADER_UNIT: ${JUDGE_CPP_HEADER_UNIT:-false}
       JUDGE_JAVA_ONE_JVM: ${JUDGE_JAVA_ONE_JVM:-false}
+      JUDGE_PY_FORK: ${JUDGE_PY_FORK:-false}
       JUDGE_ADAPTIVE_CONCURRENCY: ${JUDGE_ADAPTIVE_CONCURRENCY:-false}
       JUDGE_CONCURRENCY_MAX: ${JUDGE_CONCURRENCY_MAX:-}
       JUDGE_COMPILE_CACHE_MB: ${JUDGE_COMPILE_CACHE_MB:-0}

@@ -18,6 +18,13 @@ RUN python -m compileall -q /usr/local/lib/python3.10 || true
 # Create a non-root user 'judge'
 RUN addgroup --system judge && adduser --system --ingroup judge judge
 
+# The fork-per-case launcher for stdin programs (pkg/central/adapters/java.go, JUDGE_PY_FORK):
+# one interpreter start per submission instead of one per case. Used only when the judge runs
+# with that flag on; the build fails if the file does not parse.
+COPY environments/python/runner/judge_runner.py /opt/judge-py/judge_runner.py
+RUN python -c "import ast; ast.parse(open('/opt/judge-py/judge_runner.py').read())" \
+    && chmod -R a+rX /opt/judge-py
+
 # Set the user
 # Root-owned and on the read-only root filesystem: no submission can change it.
 COPY --from=judge-agent /judge-agent /usr/local/bin/judge-agent

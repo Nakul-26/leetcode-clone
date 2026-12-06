@@ -266,3 +266,31 @@ func TestJavaOneJVMRunnerScript(t *testing.T) {
 		t.Errorf("the run archive needs a classpath starting with gson.jar and ., which the launcher's is not")
 	}
 }
+
+// The Python fork launcher is off by default, only takes the plain "python <script>" run
+// command, and falls through to the per-case script in an image without the launcher.
+func TestPythonForkRunnerScript(t *testing.T) {
+	base := "BASE-SCRIPT"
+	t.Setenv("JUDGE_PY_FORK", "")
+	if got := StdinRunnerScript("python", base); got != base {
+		t.Errorf("off by default: got %q", got)
+	}
+	t.Setenv("JUDGE_PY_FORK", "true")
+	if got := StdinRunnerScript("javascript", base); got != base {
+		t.Errorf("only Python uses it: got %q", got)
+	}
+	got := StdinRunnerScript("python", base)
+	for _, want := range []string{pyRunner, `[ "$5" = python ]`, `"$1" "$2" "$3" "$4" "$6"`, "exec python"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("script is missing %q:\n%s", want, got)
+		}
+	}
+	if !strings.HasSuffix(got, "\nfi\n"+base) {
+		t.Errorf("must fall through to the per-case script when the launcher is missing:\n%s", got)
+	}
+	// The stdin adapter's run command must still be "python /app/solution.py": $5 and $6 above.
+	adapter, _ := GetStdinAdapter("python")
+	if cmd := adapter.RunCommand(); len(cmd) != 2 || cmd[0] != "python" || cmd[1] != "/app/solution.py" {
+		t.Errorf("python run command changed to %v; update the launcher script", cmd)
+	}
+}

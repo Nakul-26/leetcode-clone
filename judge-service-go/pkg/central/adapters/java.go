@@ -136,17 +136,42 @@ func javaOneJVMEnabled() bool {
 }
 
 // StdinRunnerScript is the script a stdin submission's cases run under. It is base (one process
-// per case) unless the language is Java, JUDGE_JAVA_ONE_JVM is on and the image has the
-// launcher: then one JVM runs every case (about 100 ms of start-up saved per case, with the JIT
-// staying warm), speaking the same result protocol. The class loader, System.in/out/err, exit
-// code and thread group are per case; see JudgeRunner.java. An image without the launcher
-// falls through to base, so an older image keeps working.
+// per case) except when the language has a launcher that runs every case from one start-up, the
+// flag for it is on and the image has it:
+//   - Java, JUDGE_JAVA_ONE_JVM: one JVM runs every case (about 100 ms of start-up saved per
+//     case, with the JIT staying warm). The class loader, System.in/out/err, exit code and
+//     thread group are per case; see JudgeRunner.java.
+//   - Python, JUDGE_PY_FORK: one interpreter forks once per case (about 12 ms of start-up and
+//     the shell loop saved per case); each case is a process of its own with real stdin,
+//     stdout and stderr; see judge_runner.py.
+//
+// Both speak the same result protocol. An image without the launcher falls through to base, so
+// an older image keeps working.
 func StdinRunnerScript(language, base string) string {
-	if language != "java" || !javaOneJVMEnabled() {
-		return base
-	}
-	return `if [ -f ` + javaRunnerDir + `/JudgeRunner.class ]; then
+	switch {
+	case language == "java" && javaOneJVMEnabled():
+		return `if [ -f ` + javaRunnerDir + `/JudgeRunner.class ]; then
 	exec java ` + jvmHeapFlag + ` -XX:+UseSerialGC -Xshare:auto -cp /usr/share/java/gson.jar:` + javaRunnerDir + ` JudgeRunner "$1" "$2" "$3" "$4" Main
 fi
 ` + base
+	case language == "python" && pyForkEnabled():
+		// $5 $6 are the run command, "python /app/solution.py".
+		return `if [ -f ` + pyRunner + ` ] && [ "$5" = python ]; then
+	exec python ` + pyRunner + ` "$1" "$2" "$3" "$4" "$6"
+fi
+` + base
+	}
+	return base
+}
+
+// pyRunner is the Python launcher (environments/python/runner/judge_runner.py).
+const pyRunner = "/opt/judge-py/judge_runner.py"
+
+// pyForkEnabled reads JUDGE_PY_FORK on every call so tests can switch it.
+func pyForkEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("JUDGE_PY_FORK"))) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
 }
