@@ -4,44 +4,60 @@ import { Code2, BookOpen, Settings, PlusCircle, LogIn, Database, LogOut, LayoutD
 import ProblemListPage from './pages/ProblemListPage';
 import HomePage from './pages/HomePage';
 import AssessmentListPage from './pages/AssessmentListPage';
-import AssessmentManagementPage from './pages/AssessmentManagementPage';
-import AddAssessmentPage from './pages/AddAssessmentPage';
-import EditAssessmentPage from './pages/EditAssessmentPage';
+const AssessmentManagementPage = lazyPage(() => import('./pages/AssessmentManagementPage'));
+const AddAssessmentPage = lazyPage(() => import('./pages/AddAssessmentPage'));
+const EditAssessmentPage = lazyPage(() => import('./pages/EditAssessmentPage'));
 import AssessmentDetailsPage from './pages/AssessmentDetailsPage';
-import AssessmentPreviewPage from './pages/AssessmentPreviewPage';
+const AssessmentPreviewPage = lazyPage(() => import('./pages/AssessmentPreviewPage'));
 import AssessmentWorkspace from './pages/AssessmentWorkspace';
-import AssessmentResultPage from './pages/AssessmentResultPage';
-import AssessmentResultsPage from './pages/AssessmentResultsPage';
-import GradeSubjectivePage from './pages/GradeSubjectivePage';
-import DrivesPage from './pages/DrivesPage';
-import DriveDetailPage from './pages/DriveDetailPage';
-import DriveManagementPage from './pages/DriveManagementPage';
-import AddDrivePage from './pages/AddDrivePage';
-import EditDrivePage from './pages/EditDrivePage';
-import DrivePipelinePage from './pages/DrivePipelinePage';
-import MyInterviewsPage from './pages/MyInterviewsPage';
-import ExternalInterviewPage from './pages/ExternalInterviewPage';
+const AssessmentResultPage = lazyPage(() => import('./pages/AssessmentResultPage'));
+const AssessmentResultsPage = lazyPage(() => import('./pages/AssessmentResultsPage'));
+const GradeSubjectivePage = lazyPage(() => import('./pages/GradeSubjectivePage'));
+const DrivesPage = lazyPage(() => import('./pages/DrivesPage'));
+const DriveDetailPage = lazyPage(() => import('./pages/DriveDetailPage'));
+const DriveManagementPage = lazyPage(() => import('./pages/DriveManagementPage'));
+const AddDrivePage = lazyPage(() => import('./pages/AddDrivePage'));
+const EditDrivePage = lazyPage(() => import('./pages/EditDrivePage'));
+const DrivePipelinePage = lazyPage(() => import('./pages/DrivePipelinePage'));
+const MyInterviewsPage = lazyPage(() => import('./pages/MyInterviewsPage'));
+const ExternalInterviewPage = lazyPage(() => import('./pages/ExternalInterviewPage'));
 // Lazy-loaded: pulls in monaco-editor + yjs directly (not via the CDN loader the rest of
 // the app's Monaco usage goes through - see InterviewRoom.jsx), which nothing else needs.
 const InterviewRoomPage = lazy(() => import('./pages/InterviewRoomPage'));
-import QuestionBankPage from './pages/QuestionBankPage';
-import AddQuestionPage from './pages/AddQuestionPage';
-import EditQuestionPage from './pages/EditQuestionPage';
-import AssessmentAttemptDetailPage from './pages/AssessmentAttemptDetailPage';
-import ProblemPage from './pages/ProblemPage';
-import AddProblemPage from './pages/AddProblemPage';
-import EditProblemPage from './pages/EditProblemPage';
+const QuestionBankPage = lazyPage(() => import('./pages/QuestionBankPage'));
+const AddQuestionPage = lazyPage(() => import('./pages/AddQuestionPage'));
+const EditQuestionPage = lazyPage(() => import('./pages/EditQuestionPage'));
+const AssessmentAttemptDetailPage = lazyPage(() => import('./pages/AssessmentAttemptDetailPage'));
+const ProblemPage = lazyPage(() => import('./pages/ProblemPage'));
+const AddProblemPage = lazyPage(() => import('./pages/AddProblemPage'));
+const EditProblemPage = lazyPage(() => import('./pages/EditProblemPage'));
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
-import BillingPage from './pages/BillingPage';
-import ApiKeysPage from './pages/ApiKeysPage';
-import MySubmissionsPage from './pages/MySubmissionsPage';
-import SystemDashboardPage from './pages/SystemDashboardPage';
-import UserManagementPage from './pages/UserManagementPage';
-import ProfilePage from './pages/ProfilePage';
+const BillingPage = lazyPage(() => import('./pages/BillingPage'));
+const ApiKeysPage = lazyPage(() => import('./pages/ApiKeysPage'));
+const MySubmissionsPage = lazyPage(() => import('./pages/MySubmissionsPage'));
+const SystemDashboardPage = lazyPage(() => import('./pages/SystemDashboardPage'));
+const UserManagementPage = lazyPage(() => import('./pages/UserManagementPage'));
+const ProfilePage = lazyPage(() => import('./pages/ProfilePage'));
 import { auth, system } from './api';
 import { roleInfo } from './utils/roles';
 import ToastHost from './components/ToastHost';
+
+// Pages other than the first-screen and exam ones load on first visit instead of in the main
+// bundle. After a new deploy an open tab can ask for a chunk that no longer exists; reload once
+// to pick up the new build (the flag stops a loop if the failure is something else).
+function lazyPage(load) {
+    return lazy(() => load().then(
+        (mod) => { try { sessionStorage.removeItem('chunk-reload'); } catch { /* storage blocked */ } return mod; },
+        (err) => {
+            let first = false;
+            try { first = !sessionStorage.getItem('chunk-reload'); if (first) sessionStorage.setItem('chunk-reload', '1'); } catch { /* storage blocked */ }
+            if (first) { window.location.reload(); return new Promise(() => {}); }
+            throw err;
+        }
+    ));
+}
+
 
 function AppContent() {
     const navigate = useNavigate();
@@ -293,6 +309,7 @@ function AppContent() {
                 </nav>
                 )}
             </div>
+            <Suspense fallback={<div className="container" role="status">Loading...</div>}>
             <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/problems" element={<ProblemListPage user={user} />} />
@@ -334,6 +351,7 @@ function AppContent() {
                 <Route path="/my-submissions" element={<RequireAuth><MySubmissionsPage /></RequireAuth>} />
                 <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
             </Routes>
+            </Suspense>
         </>
     );
 }
