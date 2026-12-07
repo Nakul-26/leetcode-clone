@@ -97,20 +97,20 @@ const DriveForm = ({ initialData, assessmentsList, onSubmit, submitLabel, saving
             }}
           >
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>Round {idx + 1} Name:</label>
-              <input type="text" value={round.name} onChange={(e) => updateRound(idx, 'name', e.target.value)} required />
+              <label htmlFor={`driveform-round-${idx}-name`}>Round {idx + 1} Name:</label>
+              <input id={`driveform-round-${idx}-name`} type="text" value={round.name} onChange={(e) => updateRound(idx, 'name', e.target.value)} required />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>Type:</label>
-              <select value={round.type} onChange={(e) => updateRound(idx, 'type', e.target.value)}>
+              <label htmlFor={`driveform-round-${idx}-type`}>Type:</label>
+              <select id={`driveform-round-${idx}-type`} value={round.type} onChange={(e) => updateRound(idx, 'type', e.target.value)}>
                 <option value="interview">Interview</option>
                 <option value="assessment">Assessment</option>
               </select>
             </div>
             {round.type === 'assessment' ? (
               <div className="form-group" style={{ marginBottom: 0 }}>
-                <label>Linked Assessment:</label>
-                <select value={round.assessmentId} onChange={(e) => updateRound(idx, 'assessmentId', e.target.value)}>
+                <label htmlFor={`driveform-round-${idx}-assessment`}>Linked Assessment:</label>
+                <select id={`driveform-round-${idx}-assessment`} value={round.assessmentId} onChange={(e) => updateRound(idx, 'assessmentId', e.target.value)}>
                   <option value="">Choose an assessment...</option>
                   {assessmentsList.map((a) => (
                     <option key={a._id} value={a._id}>{a.title}</option>
@@ -121,8 +121,9 @@ const DriveForm = ({ initialData, assessmentsList, onSubmit, submitLabel, saving
               <div />
             )}
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>Pass Criteria (free text):</label>
+              <label htmlFor={`driveform-round-${idx}-criteria`}>Pass Criteria (free text):</label>
               <input
+                id={`driveform-round-${idx}-criteria`}
                 type="text"
                 placeholder="e.g. Score >= 40%"
                 value={round.passCriteria}

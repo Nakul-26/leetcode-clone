@@ -159,8 +159,9 @@ const TestCasesEditor = ({ formData, onChange, fieldError, fieldClassName }) => 
 
       {showBulk && (
         <div className="problem-card mb-6">
-          <label style={labelStyle}>{stdin ? 'Inputs, separated by a line containing only ---' : 'Inputs, one JSON array per line'}</label>
+          <label style={labelStyle} htmlFor="bulk-input">{stdin ? 'Inputs, separated by a line containing only ---' : 'Inputs, one JSON array per line'}</label>
           <textarea
+            id="bulk-input"
             value={bulkText}
             onChange={(e) => setBulkText(e.target.value)}
             placeholder={stdin ? '3\n1 2 3\n---\n2\n10 20' : '[[2,7,11,15], 9]\n[[3,2,4], 6]'}
@@ -199,8 +200,9 @@ const TestCasesEditor = ({ formData, onChange, fieldError, fieldClassName }) => 
 
               <div style={{ padding: '16px', display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
                 <div>
-                  <label style={labelStyle}>{stdin ? 'Input (stdin)' : 'Inputs (JSON Array)'}</label>
+                  <label style={labelStyle} htmlFor={`tc-${i}-inputs`}>{stdin ? 'Input (stdin)' : 'Inputs (JSON Array)'}</label>
                   <textarea
+                    id={`tc-${i}-inputs`}
                     placeholder={stdin ? '3\n1 2 3' : 'e.g. [[2,7,11,15], 9]'}
                     value={tc.inputs}
                     onChange={(e) => updateRow(i, 'inputs', e.target.value)}
@@ -211,8 +213,9 @@ const TestCasesEditor = ({ formData, onChange, fieldError, fieldClassName }) => 
                   {fieldError(`testCases.${i}`) && <div className="error-text">{fieldError(`testCases.${i}`)}</div>}
                 </div>
                 <div>
-                  <label style={labelStyle}>{stdin ? 'Expected Output (stdout)' : 'Expected Output (JSON)'}</label>
+                  <label style={labelStyle} htmlFor={`tc-${i}-expected`}>{stdin ? 'Expected Output (stdout)' : 'Expected Output (JSON)'}</label>
                   <textarea
+                    id={`tc-${i}-expected`}
                     placeholder={stdin ? 'Leave empty and generate it' : 'Leave empty and generate it, e.g. [0, 1]'}
                     value={tc.expected}
                     onChange={(e) => updateRow(i, 'expected', e.target.value)}

@@ -111,8 +111,9 @@ const GradeSubjectivePage = () => {
 
               <div className="grid grid-cols-2 gap-6" style={{ display: 'grid', gridTemplateColumns: '160px 1fr', gap: '16px', alignItems: 'start' }}>
                 <div className="form-group">
-                  <label>Score (0–{maxScore})</label>
+                  <label htmlFor={`grade-score-${s._id}`}>Score (0–{maxScore})</label>
                   <input
+                    id={`grade-score-${s._id}`}
                     type="number"
                     min="0"
                     max={maxScore}
@@ -122,8 +123,9 @@ const GradeSubjectivePage = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Feedback (optional)</label>
+                  <label htmlFor={`grade-feedback-${s._id}`}>Feedback (optional)</label>
                   <textarea
+                    id={`grade-feedback-${s._id}`}
                     value={draft.feedback}
                     onChange={(e) => setDraft(s._id, { feedback: e.target.value })}
                     placeholder="Notes for the student..."

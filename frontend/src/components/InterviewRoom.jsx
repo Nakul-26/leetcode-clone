@@ -335,16 +335,16 @@ const InterviewRoom = ({ slotId, accessToken }) => {
               {scorecardError && <div className="error-box">{scorecardError}</div>}
               {RATING_FIELDS.map((f) => (
                 <div className="form-group" key={f.key}>
-                  <label>{f.label} (1-5):</label>
-                  <select value={scorecard[f.key]} onChange={(e) => setScorecard({ ...scorecard, [f.key]: e.target.value })}>
+                  <label htmlFor={`scorecard-${f.key}`}>{f.label} (1-5):</label>
+                  <select id={`scorecard-${f.key}`} value={scorecard[f.key]} onChange={(e) => setScorecard({ ...scorecard, [f.key]: e.target.value })}>
                     <option value="">—</option>
                     {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </div>
               ))}
               <div className="form-group">
-                <label>Notes:</label>
-                <textarea value={scorecard.notes} onChange={(e) => setScorecard({ ...scorecard, notes: e.target.value })} />
+                <label htmlFor="scorecard-notes">Notes:</label>
+                <textarea id="scorecard-notes" value={scorecard.notes} onChange={(e) => setScorecard({ ...scorecard, notes: e.target.value })} />
               </div>
               <button type="submit" className="button" disabled={scorecardStatus === 'saving'}>
                 {scorecardStatus === 'saving' ? 'Submitting...' : 'Submit Scorecard'}

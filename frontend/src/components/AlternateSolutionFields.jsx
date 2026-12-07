@@ -13,8 +13,8 @@ const AlternateSolutionFields = ({ formData, onChange }) => (
       Students never see it.
     </p>
     <div className="form-group mb-4">
-      <label>Second Solution Language</label>
-      <select name="alternateSolutionLanguage" value={formData.alternateSolutionLanguage || DEFAULT_ALTERNATE_LANGUAGE} onChange={onChange}>
+      <label htmlFor="alt-solution-language">Second Solution Language</label>
+      <select id="alt-solution-language" name="alternateSolutionLanguage" value={formData.alternateSolutionLanguage || DEFAULT_ALTERNATE_LANGUAGE} onChange={onChange}>
         <option value="javascript">JavaScript</option>
         <option value="typescript">TypeScript</option>
         <option value="python">Python</option>
@@ -26,8 +26,9 @@ const AlternateSolutionFields = ({ formData, onChange }) => (
       </select>
     </div>
     <div className="form-group">
-      <label>Second Solution Code</label>
+      <label htmlFor="alt-solution-code">Second Solution Code</label>
       <textarea
+        id="alt-solution-code"
         name="alternateSolution"
         value={formData.alternateSolution || ''}
         onChange={onChange}

@@ -480,12 +480,13 @@ const UserManagementPage = () => {
 
                 <div className="form-group mb-6">
                   <div className="flex-between mb-2">
-                    <label className="label" style={{ margin: 0 }}>Review or Paste CSV Data (USN,Name,Email,Section)</label>
+                    <label className="label" style={{ margin: 0 }} htmlFor="usermgmt-csv">Review or Paste CSV Data (USN,Name,Email,Section)</label>
                     <button type="button" onClick={downloadSample} style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', fontSize: '0.85rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <Download size={14} /> Download Template
                     </button>
                   </div>
                   <textarea 
+                    id="usermgmt-csv"
                     className="input" 
                     style={{ minHeight: '150px', fontFamily: 'var(--font-mono, "JetBrains Mono", monospace)', fontSize: '0.9rem', lineHeight: '1.5' }}
                     value={usersJson}

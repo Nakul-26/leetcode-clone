@@ -177,9 +177,9 @@ const ApiKeysPage = ({ user }) => {
 
         {isSuperadmin && (
           <div className="form-group mb-4">
-            <label>College (the key's usage is billed to it)</label>
+            <label htmlFor="apikeys-college">College (the key's usage is billed to it)</label>
             {colleges.length > 0 ? (
-              <select value={collegeId} onChange={(e) => setCollegeId(e.target.value)}>
+              <select id="apikeys-college" value={collegeId} onChange={(e) => setCollegeId(e.target.value)}>
                 {colleges.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
               </select>
             ) : (
