@@ -58,9 +58,11 @@ const SignupPage = () => {
 
         <form onSubmit={handleSubmit} style={{ width: '100%' }}>
           <div className="form-group mb-4">
-            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>College Name</label>
+            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }} htmlFor="signup-college">College Name</label>
             <input
+              id="signup-college"
               type="text"
+              autoComplete="organization"
               value={collegeName}
               onChange={(e) => setCollegeName(e.target.value)}
               placeholder="Acme Institute of Technology"
@@ -69,8 +71,9 @@ const SignupPage = () => {
             />
           </div>
           <div className="form-group mb-4">
-            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Your Name</label>
+            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }} htmlFor="signup-name">Your Name</label>
             <input
+              id="signup-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -81,8 +84,9 @@ const SignupPage = () => {
             />
           </div>
           <div className="form-group mb-4">
-            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Email Address</label>
+            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }} htmlFor="signup-email">Email Address</label>
             <input
+              id="signup-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -93,8 +97,9 @@ const SignupPage = () => {
             />
           </div>
           <div className="form-group mb-8">
-            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Password</label>
+            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }} htmlFor="signup-password">Password</label>
             <input
+              id="signup-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

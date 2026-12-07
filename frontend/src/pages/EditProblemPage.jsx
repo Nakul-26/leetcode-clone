@@ -396,7 +396,7 @@ const EditProblemPage = ({ user }) => {
                 className={fieldClassName(`parameters.${i}.type`)}
               />
             </div>
-            <button type="button" onClick={() => removeParameter(i)} className="button button-outline" style={{ color: 'var(--error)', padding: '10px' }}>
+            <button type="button" aria-label="Remove parameter" title="Remove parameter" onClick={() => removeParameter(i)} className="button button-outline" style={{ color: 'var(--error)', padding: '10px' }}>
               <Trash2 size={18} />
             </button>
           </div>
@@ -512,7 +512,7 @@ const EditProblemPage = ({ user }) => {
                 <div style={{ flex: 1 }}>
                   <input type="text" name="text" placeholder={`Option ${i + 1}`} value={o.text} onChange={(e) => handleOptionChange(i, e)} />
                 </div>
-                <button type="button" onClick={() => removeOption(i)} className="button button-outline" style={{ color: 'var(--error)', padding: '10px' }} disabled={formData.options.length <= 2}>
+                <button type="button" aria-label="Remove option" title="Remove option" onClick={() => removeOption(i)} className="button button-outline" style={{ color: 'var(--error)', padding: '10px' }} disabled={formData.options.length <= 2}>
                   <Trash2 size={18} />
                 </button>
               </div>

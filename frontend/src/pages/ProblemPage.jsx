@@ -254,7 +254,7 @@ const ProblemPage = ({ user }) => {
               <CheckCircle2 size={18} />
               <span>{successMsg}</span>
             </div>
-            <button onClick={() => setSuccessMsg('')} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', display: 'flex' }}>
+            <button type="button" aria-label="Dismiss message" title="Dismiss message" onClick={() => setSuccessMsg('')} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', display: 'flex' }}>
               <X size={18} />
             </button>
           </div>
@@ -526,7 +526,7 @@ const ProblemPage = ({ user }) => {
                           </button>
                         </div>
                         {testCases.length > 1 && (
-                          <button onClick={() => handleRemoveTestCase(activeTestCaseIdx)} className="text-muted" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+                          <button type="button" aria-label="Remove test case" title="Remove test case" onClick={() => handleRemoveTestCase(activeTestCaseIdx)} className="text-muted" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
                             <Trash2 size={16} />
                           </button>
                         )}

@@ -67,7 +67,7 @@ function ProblemListPage({ user }) {
             <CheckCircle2 size={18} />
             <span>{successMsg}</span>
           </div>
-          <button onClick={() => setSuccessMsg('')} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', display: 'flex' }}>
+          <button type="button" aria-label="Dismiss message" title="Dismiss message" onClick={() => setSuccessMsg('')} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', display: 'flex' }}>
             <X size={18} />
           </button>
         </div>

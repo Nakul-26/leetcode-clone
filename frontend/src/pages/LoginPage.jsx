@@ -52,8 +52,9 @@ const LoginPage = () => {
         
         <form onSubmit={handleSubmit} style={{ width: '100%' }}>
           <div className="form-group mb-4">
-            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Email Address</label>
+            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }} htmlFor="login-email">Email Address</label>
             <input
+              id="login-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -64,8 +65,9 @@ const LoginPage = () => {
             />
           </div>
           <div className="form-group mb-8">
-            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Password</label>
+            <label style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }} htmlFor="login-password">Password</label>
             <input
+              id="login-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

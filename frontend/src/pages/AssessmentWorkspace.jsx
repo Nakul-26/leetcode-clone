@@ -1403,7 +1403,7 @@ const AssessmentWorkspace = () => {
                                 </button>
                               </div>
                               {currentTestCases.length > 1 && (
-                                <button onClick={() => handleRemoveTestCase(currentProblem._id, currentActiveIdx)} className="text-muted" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+                                <button type="button" aria-label="Remove test case" title="Remove test case" onClick={() => handleRemoveTestCase(currentProblem._id, currentActiveIdx)} className="text-muted" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
                                   <Trash2 size={16} />
                                 </button>
                               )}

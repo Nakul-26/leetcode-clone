@@ -135,6 +135,8 @@ const DriveForm = ({ initialData, assessmentsList, onSubmit, submitLabel, saving
               style={{ color: 'var(--error)', borderColor: 'rgba(239, 68, 68, 0.2)' }}
               onClick={() => removeRound(idx)}
               disabled={formData.rounds.length === 1}
+              aria-label="Remove round"
+              title="Remove round"
             >
               <Trash2 size={16} />
             </button>
