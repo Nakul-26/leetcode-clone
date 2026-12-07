@@ -344,8 +344,8 @@ const DrivePipelinePage = () => {
                 </div>
                 {scheduleResult.accessToken && (
                   <div className="form-group">
-                    <label>External interviewer access link (shown once — also emailed):</label>
-                    <input type="text" readOnly value={`${window.location.origin}/interview/${scheduleResult.accessToken}`} onFocus={(e) => e.target.select()} />
+                    <label htmlFor="drivepipeline-external-interviewer-access-link-shown-o">External interviewer access link (shown once — also emailed):</label>
+                    <input id="drivepipeline-external-interviewer-access-link-shown-o" type="text" readOnly value={`${window.location.origin}/interview/${scheduleResult.accessToken}`} onFocus={(e) => e.target.select()} />
                   </div>
                 )}
                 <div className="mt-4" style={{ textAlign: 'right' }}>
@@ -357,8 +357,8 @@ const DrivePipelinePage = () => {
                 {scheduleError && <div className="error-box">{scheduleError}</div>}
 
                 <div className="form-group">
-                  <label>Interviewer:</label>
-                  <select
+                  <label htmlFor="drivepipeline-interviewer">Interviewer:</label>
+                  <select id="drivepipeline-interviewer"
                     value={scheduleForm.mode}
                     onChange={(e) => setScheduleForm({ ...scheduleForm, mode: e.target.value })}
                   >
@@ -369,8 +369,8 @@ const DrivePipelinePage = () => {
 
                 {scheduleForm.mode === 'internal' ? (
                   <div className="form-group">
-                    <label>Select faculty:</label>
-                    <select
+                    <label htmlFor="drivepipeline-select-faculty">Select faculty:</label>
+                    <select id="drivepipeline-select-faculty"
                       value={scheduleForm.interviewerId}
                       onChange={(e) => setScheduleForm({ ...scheduleForm, interviewerId: e.target.value })}
                       required
@@ -384,31 +384,31 @@ const DrivePipelinePage = () => {
                 ) : (
                   <>
                     <div className="form-group">
-                      <label>External interviewer name:</label>
-                      <input type="text" value={scheduleForm.externalName} onChange={(e) => setScheduleForm({ ...scheduleForm, externalName: e.target.value })} required />
+                      <label htmlFor="drivepipeline-external-interviewer-name">External interviewer name:</label>
+                      <input id="drivepipeline-external-interviewer-name" type="text" value={scheduleForm.externalName} onChange={(e) => setScheduleForm({ ...scheduleForm, externalName: e.target.value })} required />
                     </div>
                     <div className="form-group">
-                      <label>External interviewer email:</label>
-                      <input type="email" value={scheduleForm.externalEmail} onChange={(e) => setScheduleForm({ ...scheduleForm, externalEmail: e.target.value })} required />
+                      <label htmlFor="drivepipeline-external-interviewer-email">External interviewer email:</label>
+                      <input id="drivepipeline-external-interviewer-email" type="email" value={scheduleForm.externalEmail} onChange={(e) => setScheduleForm({ ...scheduleForm, externalEmail: e.target.value })} required />
                     </div>
                   </>
                 )}
 
                 <div className="form-group">
-                  <label>Date &amp; time:</label>
-                  <input type="datetime-local" value={scheduleForm.scheduledAt} onChange={(e) => setScheduleForm({ ...scheduleForm, scheduledAt: e.target.value })} required />
+                  <label htmlFor="drivepipeline-date-time">Date &amp; time:</label>
+                  <input id="drivepipeline-date-time" type="datetime-local" value={scheduleForm.scheduledAt} onChange={(e) => setScheduleForm({ ...scheduleForm, scheduledAt: e.target.value })} required />
                 </div>
                 <div className="form-group">
-                  <label>Duration (minutes):</label>
-                  <input type="number" min="5" value={scheduleForm.durationMinutes} onChange={(e) => setScheduleForm({ ...scheduleForm, durationMinutes: e.target.value })} />
+                  <label htmlFor="drivepipeline-duration-minutes">Duration (minutes):</label>
+                  <input id="drivepipeline-duration-minutes" type="number" min="5" value={scheduleForm.durationMinutes} onChange={(e) => setScheduleForm({ ...scheduleForm, durationMinutes: e.target.value })} />
                 </div>
                 <div className="form-group">
-                  <label>Meeting link (optional):</label>
-                  <input type="text" placeholder="https://meet.example.com/..." value={scheduleForm.meetingLink} onChange={(e) => setScheduleForm({ ...scheduleForm, meetingLink: e.target.value })} />
+                  <label htmlFor="drivepipeline-meeting-link-optional">Meeting link (optional):</label>
+                  <input id="drivepipeline-meeting-link-optional" type="text" placeholder="https://meet.example.com/..." value={scheduleForm.meetingLink} onChange={(e) => setScheduleForm({ ...scheduleForm, meetingLink: e.target.value })} />
                 </div>
                 <div className="form-group">
-                  <label>Notes (optional):</label>
-                  <textarea value={scheduleForm.notes} onChange={(e) => setScheduleForm({ ...scheduleForm, notes: e.target.value })} />
+                  <label htmlFor="drivepipeline-notes-optional">Notes (optional):</label>
+                  <textarea id="drivepipeline-notes-optional" value={scheduleForm.notes} onChange={(e) => setScheduleForm({ ...scheduleForm, notes: e.target.value })} />
                 </div>
 
                 <div className="flex-between mt-4">

@@ -294,8 +294,8 @@ const AddProblemPage = ({ user }) => {
             <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Templates</h3>
           </div>
           <div className="form-group">
-            <label>Start from a template:</label>
-            <select onChange={handleTemplateSelect} defaultValue="" style={{ marginTop: '8px' }}>
+            <label htmlFor="addproblem-start-from-a-template">Start from a template:</label>
+            <select id="addproblem-start-from-a-template" onChange={handleTemplateSelect} defaultValue="" style={{ marginTop: '8px' }}>
               <option value="" disabled>Select a template...</option>
               {PROBLEM_TEMPLATES.map(t => (
                 <option key={t.id} value={t.id}>{t.label}</option>
@@ -309,27 +309,27 @@ const AddProblemPage = ({ user }) => {
       <form onSubmit={handleSubmit} className="mb-12">
         <h3 className="mb-4">Basic Information</h3>
         <div className="form-group mb-4">
-          <label>Title</label>
-          <input type="text" name="title" value={formData.title} onChange={handleChange} className={fieldClassName('title')} placeholder="e.g. Two Sum" required />
+          <label htmlFor="addproblem-title">Title</label>
+          <input id="addproblem-title" type="text" name="title" value={formData.title} onChange={handleChange} className={fieldClassName('title')} placeholder="e.g. Two Sum" required />
           {fieldError('title') && <div className="error-text">{fieldError('title')}</div>}
         </div>
         <div className="form-group mb-4">
-          <label>Description</label>
-          <textarea name="description" value={formData.description} onChange={handleChange} className={fieldClassName('description')} placeholder="Markdown supported..." style={{ height: '150px' }} required />
+          <label htmlFor="addproblem-description">Description</label>
+          <textarea id="addproblem-description" name="description" value={formData.description} onChange={handleChange} className={fieldClassName('description')} placeholder="Markdown supported..." style={{ height: '150px' }} required />
           {fieldError('description') && <div className="error-text">{fieldError('description')}</div>}
         </div>
         <div className="grid grid-cols-2 gap-6" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
           <div className="form-group">
-            <label>Difficulty</label>
-            <select name="difficulty" value={formData.difficulty} onChange={handleChange}>
+            <label htmlFor="addproblem-difficulty">Difficulty</label>
+            <select id="addproblem-difficulty" name="difficulty" value={formData.difficulty} onChange={handleChange}>
               <option value="Easy">Easy</option>
               <option value="Medium">Medium</option>
               <option value="Hard">Hard</option>
             </select>
           </div>
           <div className="form-group">
-            <label>Tags (comma-separated)</label>
-            <input type="text" name="tags" value={formData.tags} onChange={handleChange} placeholder="array, string, dp" />
+            <label htmlFor="addproblem-tags-comma-separated">Tags (comma-separated)</label>
+            <input id="addproblem-tags-comma-separated" type="text" name="tags" value={formData.tags} onChange={handleChange} placeholder="array, string, dp" />
           </div>
         </div>
         <div className="form-group mt-4 mb-4">
@@ -339,8 +339,8 @@ const AddProblemPage = ({ user }) => {
           </label>
         </div>
         <div className="form-group mb-8">
-          <label>Who can use this problem</label>
-          <select name="visibility" value={formData.visibility || 'public'} onChange={handleChange}>
+          <label htmlFor="addproblem-who-can-use-this-problem">Who can use this problem</label>
+          <select id="addproblem-who-can-use-this-problem" name="visibility" value={formData.visibility || 'public'} onChange={handleChange}>
             <option value="public">Public: every college can use and edit it</option>
             <option value="private" disabled={!user?.collegeId}>Private: only your college can see and edit it</option>
           </select>
@@ -353,13 +353,13 @@ const AddProblemPage = ({ user }) => {
         <h3 className="mb-4">Signature & Types</h3>
         <div className="grid grid-cols-2 gap-6 mb-6" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
           <div className="form-group">
-            <label>Function Name</label>
-            <input type="text" name="functionName" value={formData.functionName} onChange={handleChange} className={fieldClassName('functionName')} placeholder="e.g. solve" required />
+            <label htmlFor="addproblem-function-name">Function Name</label>
+            <input id="addproblem-function-name" type="text" name="functionName" value={formData.functionName} onChange={handleChange} className={fieldClassName('functionName')} placeholder="e.g. solve" required />
             {fieldError('functionName') && <div className="error-text">{fieldError('functionName')}</div>}
           </div>
           <div className="form-group">
-            <label>Return Type</label>
-            <input type="text" name="returnType" value={formData.returnType} onChange={handleChange} className={fieldClassName('returnType')} placeholder="e.g. number or array<number>" required />
+            <label htmlFor="addproblem-return-type">Return Type</label>
+            <input id="addproblem-return-type" type="text" name="returnType" value={formData.returnType} onChange={handleChange} className={fieldClassName('returnType')} placeholder="e.g. number or array<number>" required />
             {fieldError('returnType') && <div className="error-text">{fieldError('returnType')}</div>}
           </div>
         </div>
@@ -399,15 +399,15 @@ const AddProblemPage = ({ user }) => {
         <h3 className="mb-4">Compare Configuration</h3>
         <div className="grid grid-cols-2 gap-6 mb-4" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
           <div className="form-group">
-            <label>Comparison Mode</label>
-            <select name="mode" value={formData.compareConfig.mode} onChange={handleCompareConfigChange}>
+            <label htmlFor="addproblem-comparison-mode">Comparison Mode</label>
+            <select id="addproblem-comparison-mode" name="mode" value={formData.compareConfig.mode} onChange={handleCompareConfigChange}>
               <option value="EXACT">EXACT</option>
               <option value="STRUCTURAL">STRUCTURAL</option>
             </select>
           </div>
           <div className="form-group">
-            <label>Float Tolerance</label>
-            <input type="number" step="0.000001" name="floatTolerance" value={formData.compareConfig.floatTolerance} onChange={handleCompareConfigChange} />
+            <label htmlFor="addproblem-float-tolerance">Float Tolerance</label>
+            <input id="addproblem-float-tolerance" type="number" step="0.000001" name="floatTolerance" value={formData.compareConfig.floatTolerance} onChange={handleCompareConfigChange} />
           </div>
         </div>
         <div className="form-group mb-8">
@@ -423,12 +423,12 @@ const AddProblemPage = ({ user }) => {
         <h3 className="mb-4">Input & Output Format</h3>
         <div className="grid grid-cols-2 gap-6 mb-8" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
           <div className="form-group">
-            <label>Input Format (shown to students)</label>
-            <textarea name="inputFormat" value={formData.inputFormat || ''} onChange={handleChange} placeholder="e.g. The first line has n. The second line has n integers." style={{ height: '90px' }} />
+            <label htmlFor="addproblem-input-format-shown-to-students">Input Format (shown to students)</label>
+            <textarea id="addproblem-input-format-shown-to-students" name="inputFormat" value={formData.inputFormat || ''} onChange={handleChange} placeholder="e.g. The first line has n. The second line has n integers." style={{ height: '90px' }} />
           </div>
           <div className="form-group">
-            <label>Output Format (shown to students)</label>
-            <textarea name="outputFormat" value={formData.outputFormat || ''} onChange={handleChange} placeholder="e.g. Print their sum." style={{ height: '90px' }} />
+            <label htmlFor="addproblem-output-format-shown-to-students">Output Format (shown to students)</label>
+            <textarea id="addproblem-output-format-shown-to-students" name="outputFormat" value={formData.outputFormat || ''} onChange={handleChange} placeholder="e.g. Print their sum." style={{ height: '90px' }} />
           </div>
         </div>
         </>)}
@@ -437,8 +437,8 @@ const AddProblemPage = ({ user }) => {
         <h3 className="mb-4">Reference Solution</h3>
         <p className="form-hint mb-4">A correct solution. It is the source of truth: expected outputs are generated from it, and the problem cannot be saved while any expected output disagrees with it. Students never see it.</p>
         <div className="form-group mb-4">
-          <label>Solution Language</label>
-          <select name="solutionLanguage" value={formData.solutionLanguage} onChange={handleChange}>
+          <label htmlFor="addproblem-solution-language">Solution Language</label>
+          <select id="addproblem-solution-language" name="solutionLanguage" value={formData.solutionLanguage} onChange={handleChange}>
             <option value="javascript">JavaScript</option>
                           <option value="typescript">TypeScript</option>
                           <option value="python">Python</option>
@@ -451,8 +451,8 @@ const AddProblemPage = ({ user }) => {
           </select>
         </div>
         <div className="form-group mb-8">
-          <label>Reference Code</label>
-          <textarea
+          <label htmlFor="addproblem-reference-code">Reference Code</label>
+          <textarea id="addproblem-reference-code"
             name="referenceSolution"
             value={formData.referenceSolution}
             onChange={handleChange}
@@ -518,13 +518,13 @@ const AddProblemPage = ({ user }) => {
           <div className="mb-8">
             <h3 className="mb-4">Grading Guidance</h3>
             <div className="form-group mb-4">
-              <label>Max Words (optional)</label>
-              <input type="number" min="1" value={formData.maxWords} onChange={(e) => setFormData({ ...formData, maxWords: e.target.value })} className={fieldClassName('maxWords')} placeholder="e.g. 200" />
+              <label htmlFor="addproblem-max-words-optional">Max Words (optional)</label>
+              <input id="addproblem-max-words-optional" type="number" min="1" value={formData.maxWords} onChange={(e) => setFormData({ ...formData, maxWords: e.target.value })} className={fieldClassName('maxWords')} placeholder="e.g. 200" />
               {fieldError('maxWords') && <div className="error-text">{fieldError('maxWords')}</div>}
             </div>
             <div className="form-group mb-4">
-              <label>Rubric Notes (faculty-only, never shown to students)</label>
-              <textarea value={formData.rubricNotes} onChange={(e) => setFormData({ ...formData, rubricNotes: e.target.value })} placeholder="What should a full-score answer cover?" style={{ height: '120px' }} />
+              <label htmlFor="addproblem-rubric-notes-faculty-only-never-shown-to">Rubric Notes (faculty-only, never shown to students)</label>
+              <textarea id="addproblem-rubric-notes-faculty-only-never-shown-to" value={formData.rubricNotes} onChange={(e) => setFormData({ ...formData, rubricNotes: e.target.value })} placeholder="What should a full-score answer cover?" style={{ height: '120px' }} />
             </div>
           </div>
         )}

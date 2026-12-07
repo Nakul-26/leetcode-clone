@@ -42,13 +42,13 @@ const AddQuestionPage = () => {
       <div className="problem-card" style={{ maxWidth: 760 }}>
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>Title</label>
-            <input value={title} onChange={e => setTitle(e.target.value)} />
+            <label htmlFor="addquestion-title">Title</label>
+            <input id="addquestion-title" value={title} onChange={e => setTitle(e.target.value)} />
           </div>
 
           <div className="form-group">
-            <label>Difficulty</label>
-            <select value={difficulty} onChange={e => setDifficulty(e.target.value)}>
+            <label htmlFor="addquestion-difficulty">Difficulty</label>
+            <select id="addquestion-difficulty" value={difficulty} onChange={e => setDifficulty(e.target.value)}>
               <option>Easy</option>
               <option>Medium</option>
               <option>Hard</option>
@@ -56,23 +56,23 @@ const AddQuestionPage = () => {
           </div>
 
           <div className="form-group">
-            <label>Tags (comma separated)</label>
-            <input value={tags} onChange={e => setTags(e.target.value)} />
+            <label htmlFor="addquestion-tags-comma-separated">Tags (comma separated)</label>
+            <input id="addquestion-tags-comma-separated" value={tags} onChange={e => setTags(e.target.value)} />
           </div>
 
           <div className="form-group">
-            <label>Marks</label>
-            <input type="number" value={marks} onChange={e => setMarks(e.target.value)} />
+            <label htmlFor="addquestion-marks">Marks</label>
+            <input id="addquestion-marks" type="number" value={marks} onChange={e => setMarks(e.target.value)} />
           </div>
 
           <div className="form-group">
-            <label>Time Limit (ms)</label>
-            <input type="number" value={timeLimitMs} onChange={e => setTimeLimitMs(e.target.value)} />
+            <label htmlFor="addquestion-time-limit-ms">Time Limit (ms)</label>
+            <input id="addquestion-time-limit-ms" type="number" value={timeLimitMs} onChange={e => setTimeLimitMs(e.target.value)} />
           </div>
 
           <div className="form-group">
-            <label>Memory Limit (MB)</label>
-            <input type="number" value={memoryLimitMb} onChange={e => setMemoryLimitMb(e.target.value)} />
+            <label htmlFor="addquestion-memory-limit-mb">Memory Limit (MB)</label>
+            <input id="addquestion-memory-limit-mb" type="number" value={memoryLimitMb} onChange={e => setMemoryLimitMb(e.target.value)} />
           </div>
 
           <div style={{ display: 'flex', gap: '12px' }}>

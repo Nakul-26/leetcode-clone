@@ -464,8 +464,8 @@ const UserManagementPage = () => {
               
               <form onSubmit={handleBulkImport}>
                 <div className="form-group mb-6">
-                  <label className="label">Default Password for All</label>
-                  <input 
+                  <label htmlFor="usermanagement-default-password-for-all" className="label">Default Password for All</label>
+                  <input id="usermanagement-default-password-for-all" 
                     type="text" 
                     className="input" 
                     value={defaultPassword}
@@ -648,8 +648,8 @@ USN,Name,Email,Section
                   {addUserResult.user.name} created successfully.
                 </div>
                 <div className="form-group mb-4">
-                  <label className="label">Password (shown once)</label>
-                  <input type="text" className="input" readOnly value={addUserResult.password} onFocus={(e) => e.target.select()} />
+                  <label htmlFor="usermanagement-password-shown-once" className="label">Password (shown once)</label>
+                  <input id="usermanagement-password-shown-once" type="text" className="input" readOnly value={addUserResult.password} onFocus={(e) => e.target.select()} />
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <button className="button" onClick={() => setShowAddUser(false)}>Done</button>
@@ -664,32 +664,32 @@ USN,Name,Email,Section
                 )}
 
                 <div className="form-group mb-4">
-                  <label className="label">Name</label>
-                  <input type="text" className="input" required value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} />
+                  <label htmlFor="usermanagement-name" className="label">Name</label>
+                  <input id="usermanagement-name" type="text" className="input" required value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} />
                 </div>
                 <div className="form-group mb-4">
-                  <label className="label">Email</label>
-                  <input type="email" className="input" required value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} />
+                  <label htmlFor="usermanagement-email" className="label">Email</label>
+                  <input id="usermanagement-email" type="email" className="input" required value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} />
                 </div>
                 <div className="form-group mb-4">
-                  <label className="label">Role</label>
-                  <select className="input" value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
+                  <label htmlFor="usermanagement-role" className="label">Role</label>
+                  <select id="usermanagement-role" className="input" value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
                     <option value="student">Student</option>
                     <option value="faculty">Faculty</option>
                     <option value="admin">Admin</option>
                   </select>
                 </div>
                 <div className="form-group mb-4">
-                  <label className="label">USN (optional)</label>
-                  <input type="text" className="input" value={newUser.usn} onChange={(e) => setNewUser({ ...newUser, usn: e.target.value })} />
+                  <label htmlFor="usermanagement-usn-optional" className="label">USN (optional)</label>
+                  <input id="usermanagement-usn-optional" type="text" className="input" value={newUser.usn} onChange={(e) => setNewUser({ ...newUser, usn: e.target.value })} />
                 </div>
                 <div className="form-group mb-4">
-                  <label className="label">Section (optional)</label>
-                  <input type="text" className="input" value={newUser.section} onChange={(e) => setNewUser({ ...newUser, section: e.target.value })} />
+                  <label htmlFor="usermanagement-section-optional" className="label">Section (optional)</label>
+                  <input id="usermanagement-section-optional" type="text" className="input" value={newUser.section} onChange={(e) => setNewUser({ ...newUser, section: e.target.value })} />
                 </div>
                 <div className="form-group mb-6">
-                  <label className="label">Password (optional — leave blank to auto-generate)</label>
-                  <input type="text" className="input" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} />
+                  <label htmlFor="usermanagement-password-optional-leave-blank-to-auto-ge" className="label">Password (optional — leave blank to auto-generate)</label>
+                  <input id="usermanagement-password-optional-leave-blank-to-auto-ge" type="text" className="input" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} />
                 </div>
 
                 <div className="flex-center gap-3">

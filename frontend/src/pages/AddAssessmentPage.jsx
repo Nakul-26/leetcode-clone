@@ -116,25 +116,25 @@ const AddAssessmentPage = () => {
         <div className="problem-card" style={{ marginBottom: '20px' }}>
           <h3>Basic Information</h3>
           <div className="form-group">
-            <label>Title:</label>
-            <input type="text" name="title" value={formData.title} onChange={handleChange} required />
+            <label htmlFor="addassessment-title">Title:</label>
+            <input id="addassessment-title" type="text" name="title" value={formData.title} onChange={handleChange} required />
           </div>
           <div className="form-group">
-            <label>Description:</label>
-            <textarea name="description" value={formData.description} onChange={handleChange} />
+            <label htmlFor="addassessment-description">Description:</label>
+            <textarea id="addassessment-description" name="description" value={formData.description} onChange={handleChange} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '20px' }}>
             <div className="form-group">
-              <label>Duration (Minutes):</label>
-              <input type="number" name="durationMinutes" value={formData.durationMinutes} onChange={handleChange} required min="1" />
+              <label htmlFor="addassessment-duration-minutes">Duration (Minutes):</label>
+              <input id="addassessment-duration-minutes" type="number" name="durationMinutes" value={formData.durationMinutes} onChange={handleChange} required min="1" />
             </div>
             <div className="form-group">
-              <label>Start Time:</label>
-              <input type="datetime-local" name="startTime" value={formData.startTime} onChange={handleChange} required />
+              <label htmlFor="addassessment-start-time">Start Time:</label>
+              <input id="addassessment-start-time" type="datetime-local" name="startTime" value={formData.startTime} onChange={handleChange} required />
             </div>
             <div className="form-group">
-              <label>End Time:</label>
-              <input type="datetime-local" name="endTime" value={formData.endTime} onChange={handleChange} required />
+              <label htmlFor="addassessment-end-time">End Time:</label>
+              <input id="addassessment-end-time" type="datetime-local" name="endTime" value={formData.endTime} onChange={handleChange} required />
             </div>
           </div>
         </div>
@@ -159,8 +159,8 @@ const AddAssessmentPage = () => {
           <h3>Problems</h3>
             <div className="add-problem-row" style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', marginBottom: '20px' }}>
             <div className="form-group" style={{ flex: 2, marginBottom: 0 }}>
-              <label>Select Problem:</label>
-              <select className="problem-select" value={selectedProblemId} onChange={(e) => setSelectedProblemId(e.target.value)}>
+              <label htmlFor="addassessment-select-problem">Select Problem:</label>
+              <select id="addassessment-select-problem" className="problem-select" value={selectedProblemId} onChange={(e) => setSelectedProblemId(e.target.value)}>
                 <option value="">Choose a problem...</option>
                 {loadingProblems && <option disabled>Loading problems...</option>}
                 {problems.filter(p => !formData.problems.some(added => added.problemId === p._id)).map(p => (
@@ -169,8 +169,8 @@ const AddAssessmentPage = () => {
               </select>
             </div>
             <div className="form-group" style={{ flex: 1, marginBottom: 0 }}>
-              <label>Marks:</label>
-              <input type="number" value={problemScore} onChange={(e) => setProblemScore(e.target.value)} min="1" />
+              <label htmlFor="addassessment-marks">Marks:</label>
+              <input id="addassessment-marks" type="number" value={problemScore} onChange={(e) => setProblemScore(e.target.value)} min="1" />
             </div>
             <button type="button" className="button button-primary" onClick={addProblemToAssessment}>Add</button>
           </div>
@@ -205,8 +205,8 @@ const AddAssessmentPage = () => {
         </div>
 
         <div className="form-group">
-          <label>Status:</label>
-          <select name="status" value={formData.status} onChange={handleChange}>
+          <label htmlFor="addassessment-status">Status:</label>
+          <select id="addassessment-status" name="status" value={formData.status} onChange={handleChange}>
             <option value="Draft">Draft</option>
             <option value="Published">Published</option>
           </select>

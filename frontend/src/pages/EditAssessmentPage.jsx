@@ -155,29 +155,29 @@ const EditAssessmentPage = () => {
           <h3>Basic Information</h3>
 
           <div className="form-group">
-            <label>Title</label>
-            <input type="text" name="title" value={formData.title} onChange={handleChange} required />
+            <label htmlFor="editassessment-title">Title</label>
+            <input id="editassessment-title" type="text" name="title" value={formData.title} onChange={handleChange} required />
           </div>
 
           <div className="form-group">
-            <label>Description</label>
-            <textarea name="description" value={formData.description} onChange={handleChange} />
+            <label htmlFor="editassessment-description">Description</label>
+            <textarea id="editassessment-description" name="description" value={formData.description} onChange={handleChange} />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px' }}>
             <div className="form-group">
-              <label>Duration (minutes)</label>
-              <input type="number" name="durationMinutes" value={formData.durationMinutes} onChange={handleChange} min={1} />
+              <label htmlFor="editassessment-duration-minutes">Duration (minutes)</label>
+              <input id="editassessment-duration-minutes" type="number" name="durationMinutes" value={formData.durationMinutes} onChange={handleChange} min={1} />
             </div>
 
             <div className="form-group">
-              <label>Start time</label>
-              <input type="datetime-local" name="startTime" value={formData.startTime} onChange={handleChange} />
+              <label htmlFor="editassessment-start-time">Start time</label>
+              <input id="editassessment-start-time" type="datetime-local" name="startTime" value={formData.startTime} onChange={handleChange} />
             </div>
 
             <div className="form-group">
-              <label>End time</label>
-              <input type="datetime-local" name="endTime" value={formData.endTime} onChange={handleChange} />
+              <label htmlFor="editassessment-end-time">End time</label>
+              <input id="editassessment-end-time" type="datetime-local" name="endTime" value={formData.endTime} onChange={handleChange} />
             </div>
           </div>
         </div>
@@ -205,8 +205,8 @@ const EditAssessmentPage = () => {
 
           <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-end', marginBottom: '18px' }}>
             <div style={{ flex: 1 }}>
-              <label style={{ display: 'block', marginBottom: '6px' }}>Select problem</label>
-              <select value={selectedProblemId} onChange={(e) => setSelectedProblemId(e.target.value)} style={{ width: '100%' }}>
+              <label htmlFor="editassessment-select-problem" style={{ display: 'block', marginBottom: '6px' }}>Select problem</label>
+              <select id="editassessment-select-problem" value={selectedProblemId} onChange={(e) => setSelectedProblemId(e.target.value)} style={{ width: '100%' }}>
                 <option value="">Choose a problem...</option>
                 {problems.filter(p => !formData.problems.some(added => added.problemId === p._id)).map(p => (
                   <option key={p._id} value={p._id}>{p.title} — {p.difficulty}</option>
@@ -215,8 +215,8 @@ const EditAssessmentPage = () => {
             </div>
 
             <div style={{ width: 140 }}>
-              <label style={{ display: 'block', marginBottom: '6px' }}>Marks</label>
-              <input type="number" value={problemScore} onChange={(e) => setProblemScore(e.target.value)} min={1} />
+              <label htmlFor="editassessment-marks" style={{ display: 'block', marginBottom: '6px' }}>Marks</label>
+              <input id="editassessment-marks" type="number" value={problemScore} onChange={(e) => setProblemScore(e.target.value)} min={1} />
             </div>
 
             <div>
@@ -249,8 +249,8 @@ const EditAssessmentPage = () => {
 
         <div className="problem-card mb-6" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <label style={{ display: 'block', marginBottom: '6px' }}>Status</label>
-            <select name="status" value={formData.status} onChange={handleChange}>
+            <label htmlFor="editassessment-status" style={{ display: 'block', marginBottom: '6px' }}>Status</label>
+            <select id="editassessment-status" name="status" value={formData.status} onChange={handleChange}>
               <option value="Draft">Draft</option>
               <option value="Published">Published</option>
               <option value="Completed">Completed</option>

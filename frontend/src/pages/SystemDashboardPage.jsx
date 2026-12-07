@@ -405,8 +405,8 @@ const SystemDashboardPage = ({ user }) => {
                 </div>
                 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  <label style={{ fontSize: '0.8rem', fontWeight: '600' }}>Banner Message</label>
-                  <input
+                  <label htmlFor="systemdashboard-banner-message" style={{ fontSize: '0.8rem', fontWeight: '600' }}>Banner Message</label>
+                  <input id="systemdashboard-banner-message"
                     type="text"
                     value={bannerMessage}
                     onChange={(e) => setBannerMessage(e.target.value)}
@@ -418,8 +418,8 @@ const SystemDashboardPage = ({ user }) => {
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  <label style={{ fontSize: '0.8rem', fontWeight: '600' }}>Banner Severity / Type</label>
-                  <select
+                  <label htmlFor="systemdashboard-banner-severity-type" style={{ fontSize: '0.8rem', fontWeight: '600' }}>Banner Severity / Type</label>
+                  <select id="systemdashboard-banner-severity-type"
                     value={bannerType}
                     onChange={(e) => setBannerType(e.target.value)}
                     disabled={!bannerActive}

@@ -35,16 +35,16 @@ const DriveForm = ({ initialData, assessmentsList, onSubmit, submitLabel, saving
       <div className="problem-card" style={{ marginBottom: '20px' }}>
         <h3>Basic Information</h3>
         <div className="form-group">
-          <label>Company Name:</label>
-          <input type="text" name="companyName" value={formData.companyName} onChange={handleChange} required />
+          <label htmlFor="driveform-company-name">Company Name:</label>
+          <input id="driveform-company-name" type="text" name="companyName" value={formData.companyName} onChange={handleChange} required />
         </div>
         <div className="form-group">
-          <label>Description:</label>
-          <textarea name="description" value={formData.description} onChange={handleChange} />
+          <label htmlFor="driveform-description">Description:</label>
+          <textarea id="driveform-description" name="description" value={formData.description} onChange={handleChange} />
         </div>
         <div className="form-group">
-          <label>Status:</label>
-          <select name="status" value={formData.status} onChange={handleChange}>
+          <label htmlFor="driveform-status">Status:</label>
+          <select id="driveform-status" name="status" value={formData.status} onChange={handleChange}>
             <option value="Draft">Draft</option>
             <option value="Active">Active</option>
             <option value="Closed">Closed</option>
@@ -55,8 +55,8 @@ const DriveForm = ({ initialData, assessmentsList, onSubmit, submitLabel, saving
       <div className="problem-card" style={{ marginBottom: '20px' }}>
         <h3>Eligibility</h3>
         <div className="form-group">
-          <label>Eligible Sections (comma-separated, leave blank for all):</label>
-          <input
+          <label htmlFor="driveform-eligible-sections-comma-separated-leave-">Eligible Sections (comma-separated, leave blank for all):</label>
+          <input id="driveform-eligible-sections-comma-separated-leave-"
             type="text"
             name="eligibilitySections"
             placeholder="CSE-A, CSE-B"
@@ -65,8 +65,8 @@ const DriveForm = ({ initialData, assessmentsList, onSubmit, submitLabel, saving
           />
         </div>
         <div className="form-group">
-          <label>Other eligibility notes (not auto-enforced, for reference only):</label>
-          <textarea
+          <label htmlFor="driveform-other-eligibility-notes-not-auto-enforce">Other eligibility notes (not auto-enforced, for reference only):</label>
+          <textarea id="driveform-other-eligibility-notes-not-auto-enforce"
             name="eligibilityNotes"
             placeholder="e.g. Min CGPA 7.0, no active backlogs"
             value={formData.eligibilityNotes}

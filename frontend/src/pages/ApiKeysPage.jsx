@@ -195,8 +195,8 @@ const ApiKeysPage = ({ user }) => {
         )}
 
         <div className="form-group mb-4">
-          <label>Name</label>
-          <input type="text" required placeholder="e.g. loadtest, Acme exam portal" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <label htmlFor="apikeys-name">Name</label>
+          <input id="apikeys-name" type="text" required placeholder="e.g. loadtest, Acme exam portal" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </div>
 
         <div className="form-group mb-4">
@@ -211,12 +211,12 @@ const ApiKeysPage = ({ user }) => {
 
         <div className="grid-2-col-equal mb-6" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '16px' }}>
           <div className="form-group">
-            <label>Requests per minute (0 = no limit)</label>
-            <input type="number" min="0" value={form.rateLimitPerMin} onChange={(e) => setForm({ ...form, rateLimitPerMin: e.target.value })} />
+            <label htmlFor="apikeys-requests-per-minute-0-no-limit">Requests per minute (0 = no limit)</label>
+            <input id="apikeys-requests-per-minute-0-no-limit" type="number" min="0" value={form.rateLimitPerMin} onChange={(e) => setForm({ ...form, rateLimitPerMin: e.target.value })} />
           </div>
           <div className="form-group">
-            <label>Runs per month (0 = no limit)</label>
-            <input type="number" min="0" value={form.monthlyQuota} onChange={(e) => setForm({ ...form, monthlyQuota: e.target.value })} />
+            <label htmlFor="apikeys-runs-per-month-0-no-limit">Runs per month (0 = no limit)</label>
+            <input id="apikeys-runs-per-month-0-no-limit" type="number" min="0" value={form.monthlyQuota} onChange={(e) => setForm({ ...form, monthlyQuota: e.target.value })} />
           </div>
         </div>
 

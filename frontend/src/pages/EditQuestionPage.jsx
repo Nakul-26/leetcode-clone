@@ -66,13 +66,13 @@ const EditQuestionPage = () => {
       <div className="problem-card" style={{ maxWidth: 760 }}>
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>Title</label>
-            <input value={title} onChange={e => setTitle(e.target.value)} />
+            <label htmlFor="editquestion-title">Title</label>
+            <input id="editquestion-title" value={title} onChange={e => setTitle(e.target.value)} />
           </div>
 
           <div className="form-group">
-            <label>Difficulty</label>
-            <select value={difficulty} onChange={e => setDifficulty(e.target.value)}>
+            <label htmlFor="editquestion-difficulty">Difficulty</label>
+            <select id="editquestion-difficulty" value={difficulty} onChange={e => setDifficulty(e.target.value)}>
               <option>Easy</option>
               <option>Medium</option>
               <option>Hard</option>
@@ -80,23 +80,23 @@ const EditQuestionPage = () => {
           </div>
 
           <div className="form-group">
-            <label>Tags (comma separated)</label>
-            <input value={tags} onChange={e => setTags(e.target.value)} />
+            <label htmlFor="editquestion-tags-comma-separated">Tags (comma separated)</label>
+            <input id="editquestion-tags-comma-separated" value={tags} onChange={e => setTags(e.target.value)} />
           </div>
 
           <div className="form-group">
-            <label>Marks</label>
-            <input type="number" value={marks} onChange={e => setMarks(e.target.value)} />
+            <label htmlFor="editquestion-marks">Marks</label>
+            <input id="editquestion-marks" type="number" value={marks} onChange={e => setMarks(e.target.value)} />
           </div>
 
           <div className="form-group">
-            <label>Time Limit (ms)</label>
-            <input type="number" value={timeLimitMs} onChange={e => setTimeLimitMs(e.target.value)} />
+            <label htmlFor="editquestion-time-limit-ms">Time Limit (ms)</label>
+            <input id="editquestion-time-limit-ms" type="number" value={timeLimitMs} onChange={e => setTimeLimitMs(e.target.value)} />
           </div>
 
           <div className="form-group">
-            <label>Memory Limit (MB)</label>
-            <input type="number" value={memoryLimitMb} onChange={e => setMemoryLimitMb(e.target.value)} />
+            <label htmlFor="editquestion-memory-limit-mb">Memory Limit (MB)</label>
+            <input id="editquestion-memory-limit-mb" type="number" value={memoryLimitMb} onChange={e => setMemoryLimitMb(e.target.value)} />
           </div>
 
           <div style={{ display: 'flex', gap: '12px' }}>
