@@ -514,7 +514,10 @@ const AssessmentWorkspace = () => {
   const handleRemoveTestCase = (problemId, idx) => {
     setTestCasesMap(prev => {
       const next = [...(prev[problemId] || [])];
-      if (next.length <= 1) return prev;
+      if (next.length <= 1) {
+        // The last case cannot go; clearing it gives a fresh blank one.
+        return { ...prev, [problemId]: [emptyTestCase(problems.find(p => p._id === problemId))] };
+      }
       next.splice(idx, 1);
       return { ...prev, [problemId]: next };
     });
@@ -1403,11 +1406,16 @@ const AssessmentWorkspace = () => {
                                   + Add Case
                                 </button>
                               </div>
-                              {currentTestCases.length > 1 && (
-                                <button type="button" aria-label="Remove test case" title="Remove test case" onClick={() => handleRemoveTestCase(currentProblem._id, currentActiveIdx)} className="text-muted" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-                                  <Trash2 size={16} />
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                aria-label={currentTestCases.length > 1 ? `Remove case ${currentActiveIdx + 1}` : 'Clear test case'}
+                                title={currentTestCases.length > 1 ? `Remove case ${currentActiveIdx + 1}` : 'Clear test case'}
+                                onClick={() => handleRemoveTestCase(currentProblem._id, currentActiveIdx)}
+                                className="text-muted flex-center gap-2"
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.8rem', whiteSpace: 'nowrap' }}
+                              >
+                                <Trash2 size={16} /> {currentTestCases.length > 1 ? 'Remove' : 'Clear'}
+                              </button>
                             </div>
 
                             <div>

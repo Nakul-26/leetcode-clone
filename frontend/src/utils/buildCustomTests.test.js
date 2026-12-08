@@ -23,6 +23,16 @@ describe('buildCustomTests (JUDGE_FIX_PLAN Phase 6)', () => {
     expect(emptyTestCase(stdinProblem)).toBe('');
   });
 
+  it('skips cases that were added but never filled in', () => {
+    expect(buildCustomTests(['[[1, 1], 2]', '[]', '  '], fnProblem)).toEqual([{ inputs: [[1, 1], 2] }]);
+    expect(buildCustomTests(['5\n', '', '\n'], stdinProblem)).toEqual([{ inputs: ['5\n'] }]);
+  });
+
+  it('still sends one case when every case is blank', () => {
+    expect(buildCustomTests(['[]', '[]'], fnProblem)).toEqual([{ inputs: [] }]);
+    expect(buildCustomTests(['', ''], stdinProblem)).toEqual([{ inputs: [''] }]);
+  });
+
   it('function cases start as the samples in JSON', () => {
     expect(initialTestCases(fnProblem)).toEqual(['[[2,7],9]']);
     expect(emptyTestCase(fnProblem)).toBe('[]');

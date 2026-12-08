@@ -28,9 +28,22 @@ export function initialTestCases(problem) {
   });
 }
 
+// A case nobody has typed into yet: the new-case placeholder, or only whitespace.
+export function isBlankTestCase(str, problem) {
+  const text = String(str ?? '');
+  if (isStdinProblem(problem)) return text.trim() === '';
+  const compact = text.replace(/\s/g, '');
+  return compact === '' || compact === '[]';
+}
+
 // Throws (JSON.parse) on a function-problem case that is not valid JSON.
+// Cases left blank are skipped when others are filled in, so an "Add Case" that was never
+// used does not fail the whole run. If every case is blank, one is still sent: a problem that
+// takes no input is legitimate.
 export function buildCustomTests(testCaseStrings, problem) {
-  return testCaseStrings.slice(0, MAX_CUSTOM_TESTS).map((str) => {
+  const filled = testCaseStrings.filter((str) => !isBlankTestCase(str, problem));
+  const used = filled.length > 0 ? filled : testCaseStrings.slice(0, 1);
+  return used.slice(0, MAX_CUSTOM_TESTS).map((str) => {
     if (isStdinProblem(problem)) return { inputs: [str ?? ''] };
     const parsed = JSON.parse(str || '[]');
     return { inputs: Array.isArray(parsed) ? parsed : [parsed] };

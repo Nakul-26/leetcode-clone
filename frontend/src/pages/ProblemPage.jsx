@@ -211,7 +211,11 @@ const ProblemPage = ({ user }) => {
   };
 
   const handleRemoveTestCase = (idx) => {
-    if (testCases.length <= 1) return;
+    if (testCases.length <= 1) {
+      // The last case cannot go; clearing it gives a fresh blank one.
+      setTestCases([emptyTestCase(problem)]);
+      return;
+    }
     setTestCases(prev => {
       const next = [...prev];
       next.splice(idx, 1);
@@ -525,11 +529,16 @@ const ProblemPage = ({ user }) => {
                             + Add Case
                           </button>
                         </div>
-                        {testCases.length > 1 && (
-                          <button type="button" aria-label="Remove test case" title="Remove test case" onClick={() => handleRemoveTestCase(activeTestCaseIdx)} className="text-muted" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-                            <Trash2 size={16} />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          aria-label={testCases.length > 1 ? `Remove case ${activeTestCaseIdx + 1}` : 'Clear test case'}
+                          title={testCases.length > 1 ? `Remove case ${activeTestCaseIdx + 1}` : 'Clear test case'}
+                          onClick={() => handleRemoveTestCase(activeTestCaseIdx)}
+                          className="text-muted flex-center gap-2"
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.8rem', whiteSpace: 'nowrap' }}
+                        >
+                          <Trash2 size={16} /> {testCases.length > 1 ? 'Remove' : 'Clear'}
+                        </button>
                       </div>
 
                       <div>
