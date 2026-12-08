@@ -9,6 +9,12 @@
     // vulnerable code path is unreachable here. A real fix requires a react-router
     // v7->v8 major upgrade (no patched 7.x release exists) - out of scope for this
     // dependency-audit pass; revisit when doing a deliberate router upgrade.
-    "GHSA-qwww-vcr4-c8h2"
+    "GHSA-qwww-vcr4-c8h2",
+    // unzipper "Zip Slip" (GHSA-2756-j7rr-9464), reached only through exceljs. The bug is in
+    // unzipper's extract-to-disk path (writing archive entries to a directory). This app runs
+    // exceljs in the browser to read and write sheets in memory, which has no filesystem to
+    // write to, and never calls unzipper's extract. exceljs 4.4.0 is its latest release and
+    // pins unzipper 0.10.x; revisit when exceljs moves to a patched unzipper.
+    "GHSA-2756-j7rr-9464"
   ]
 }
