@@ -1456,3 +1456,17 @@ nav a.role-badge {
 .confirm-message { margin: 0 0 20px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
 .button-danger { background: var(--error); border-color: var(--error); color: #fff; }
+
+/* Multi-column form and detail grids are set inline on several pages, which a plain class rule
+   cannot override, so on phones they are matched by their column list and stacked. */
+@media (max-width: 640px) {
+  .grid-cols-2,
+  .grid-cols-3,
+  [style*="grid-template-columns: 1fr 1fr 1fr"],
+  [style*="grid-template-columns: 1fr 1fr 1.2fr"],
+  [style*="grid-template-columns: 1fr 350px"],
+  [style*="grid-template-columns: 160px 1fr"],
+  [style*="grid-template-columns: 2fr 1fr 2fr 2fr auto"] {
+    grid-template-columns: 1fr !important;
+  }
+}

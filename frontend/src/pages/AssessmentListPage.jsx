@@ -140,6 +140,13 @@ const AssessmentListPage = () => {
         </section>
       )}
 
+      {active.length === 0 && upcoming.length === 0 && past.length === 0 && (
+        <div style={{ textAlign: 'center', padding: '60px', background: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px dashed var(--border)' }}>
+          <p className="text-muted">No assessments have been assigned to you yet. When one is scheduled, it will show up here.</p>
+        </div>
+      )}
+
+      {(past.length > 0 || active.length > 0 || upcoming.length > 0) && (
       <section>
         <h2 className="mb-6" style={{ fontSize: '1.25rem', color: 'var(--text-muted)' }}>Past Assessments</h2>
         {past.length > 0 ? (
@@ -152,6 +159,7 @@ const AssessmentListPage = () => {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 };

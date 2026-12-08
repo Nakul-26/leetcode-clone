@@ -253,6 +253,11 @@ const BillingPage = ({ user }) => {
                       </td>
                     </tr>
                   ))}
+                  {colleges.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="text-muted" style={{ textAlign: 'center', padding: '24px' }}>No colleges yet.</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
