@@ -19,11 +19,8 @@ test.describe('Faculty Management', () => {
     await page.fill('textarea[name="description"]', 'This is a test problem created by E2E suite.');
 
     // Select a template (the only <select> without a name; the first select is now the problem type)
-    page.once('dialog', async dialog => {
-      console.log('Dialog appeared:', dialog.message());
-      await dialog.accept();
-    });
     await page.locator('select:not([name])').first().selectOption('string');
+    await page.locator('.confirm-dialog button:has-text("Apply template")').click();
 
     // Wait for fields to be filled (state update)
     await expect(page.locator('input[name="functionName"]')).toHaveValue('reverseString', { timeout: 10000 });

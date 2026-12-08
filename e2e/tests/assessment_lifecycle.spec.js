@@ -57,8 +57,8 @@ test.describe('Assessment Lifecycle', () => {
     
     // 6. Finish Assessment
     const finishButton = page.locator('button:has-text("Finish Assessment")');
-    page.once('dialog', dialog => dialog.accept());
     await finishButton.click();
+    await page.locator('.confirm-dialog button:has-text("Finish")').click();
 
     // 7. View Results
     await expect(page).toHaveURL(/\/assessment-attempt\/[a-f0-9]+\/result/);
