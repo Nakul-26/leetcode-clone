@@ -1,4 +1,8 @@
-import ExcelJS from 'exceljs';
+// exceljs is ~270 kB gzipped, so it is fetched when a sheet is actually read or written, not
+// when a page that offers import/export opens.
+async function loadExcelJS() {
+  return (await import('exceljs')).default;
+}
 
 // Formula-injection guard: a cell value starting with =, +, -, or @ is interpreted as a
 // formula by Excel/LibreOffice/Sheets when the file is opened, so any client-controlled
@@ -24,6 +28,7 @@ function sanitizeRow(row) {
 // Mirrors the shape XLSX.utils.sheet_to_json used to return (array of row objects keyed
 // by header text) so callers built around that shape don't need to change.
 export async function readWorkbookRows(arrayBuffer) {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(arrayBuffer);
   const worksheet = workbook.worksheets[0];
@@ -45,6 +50,7 @@ export async function readWorkbookRows(arrayBuffer) {
 }
 
 export async function downloadRowsAsExcel(filename, sheetName, rows, { autoSizeColumns = false } = {}) {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const worksheet = workbook.addWorksheet(sheetName);
   if (rows.length) {
@@ -62,6 +68,7 @@ export async function downloadRowsAsExcel(filename, sheetName, rows, { autoSizeC
 }
 
 export async function downloadAoaAsExcel(filename, sheetName, aoaRows) {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const worksheet = workbook.addWorksheet(sheetName);
   aoaRows.forEach((row) => worksheet.addRow(sanitizeRow(row)));
