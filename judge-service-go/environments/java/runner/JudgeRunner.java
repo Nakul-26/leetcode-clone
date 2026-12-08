@@ -6,6 +6,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -14,8 +15,11 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.Permission;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.TimeZone;
 
@@ -103,7 +107,11 @@ public final class JudgeRunner {
         }
     }
 
-    /** Turns System.exit and Runtime.halt into an Exit error and remembers the status. */
+    /**
+     * Turns System.exit and Runtime.halt into "the run is over": the status is remembered and the
+     * calling thread waits for good, as it does in a real exit, so finally blocks do not run and
+     * the program's other threads cannot carry on while the runner ends them.
+     */
     static final class NoExit extends SecurityManager {
         @Override
         public void checkExit(int status) {
@@ -113,7 +121,13 @@ public final class JudgeRunner {
                 }
                 LOCK.notifyAll();
             }
-            throw new Exit(status & 0xFF);
+            while (true) {
+                try {
+                    Thread.sleep(Long.MAX_VALUE);
+                } catch (InterruptedException ignored) {
+                    // exit never returns; the runner stops this thread
+                }
+            }
         }
 
         @Override
@@ -122,6 +136,22 @@ public final class JudgeRunner {
 
         @Override
         public void checkPermission(Permission perm, Object context) {
+        }
+    }
+
+    /** The group of one case: the runner's own exits and stops are not reported as uncaught exceptions. */
+    static final class CaseGroup extends ThreadGroup {
+        CaseGroup() {
+            super("judge-case");
+        }
+
+        @Override
+        public void uncaughtException(Thread t, Throwable e) {
+            if (e instanceof Exit || e instanceof ThreadDeath) {
+                return;
+            }
+            trim(e);
+            super.uncaughtException(t, e);
         }
     }
 
@@ -193,7 +223,7 @@ public final class JudgeRunner {
             mainDone = false;
             mainStatus = 0;
         }
-        ThreadGroup group = new ThreadGroup("judge-case");
+        ThreadGroup group = new CaseGroup();
         URLClassLoader loader = new URLClassLoader(new URL[] {dir}, ClassLoader.getSystemClassLoader());
         Thread t = new Thread(group, () -> {
             int status = 0;
@@ -201,18 +231,35 @@ public final class JudgeRunner {
                 Method m;
                 try {
                     Class<?> c = Class.forName(mainClass, true, loader);
-                    m = c.getDeclaredMethod("main", String[].class);
+                    try {
+                        m = c.getMethod("main", String[].class);
+                    } catch (NoSuchMethodException e) {
+                        caseErr.print("Error: Main method not found in class " + mainClass
+                                + ", please define the main method as:\n   public static void main(String[] args)\n"
+                                + "or a JavaFX application class must extend javafx.application.Application\n");
+                        finish(1);
+                        return;
+                    }
                     if (!Modifier.isStatic(m.getModifiers())) {
-                        throw new NoSuchMethodException();
+                        caseErr.print("Error: Main method is not static in class " + mainClass
+                                + ", please define the main method as:\n   public static void main(String[] args)\n");
+                        finish(1);
+                        return;
+                    }
+                    if (m.getReturnType() != void.class) {
+                        caseErr.print("Error: Main method must return a value of type void in class " + mainClass
+                                + ", please \ndefine the main method as:\n   public static void main(String[] args)\n");
+                        finish(1);
+                        return;
                     }
                     m.setAccessible(true);
-                } catch (ClassNotFoundException | LinkageError e) {
-                    caseErr.print("Error: Could not find or load main class " + mainClass + "\n");
+                } catch (ExceptionInInitializerError e) {
+                    // A static initializer failed: the launcher reports it like any uncaught exception.
+                    reportUncaught(e);
                     finish(1);
                     return;
-                } catch (NoSuchMethodException e) {
-                    caseErr.print("Error: Main method not found in class " + mainClass
-                            + ", please define the main method as:\n   public static void main(String[] args)\n");
+                } catch (ClassNotFoundException | LinkageError e) {
+                    caseErr.print("Error: Could not find or load main class " + mainClass + "\n");
                     finish(1);
                     return;
                 }
@@ -223,9 +270,8 @@ public final class JudgeRunner {
                     if (cause instanceof Exit) {
                         status = ((Exit) cause).status;
                     } else {
-                        trim(cause);
-                        caseErr.print("Exception in thread \"main\" ");
-                        cause.printStackTrace(caseErr);
+                        // Through the thread's handler, so one the program set gets the exception.
+                        reportUncaught(cause);
                         status = 1;
                     }
                 } catch (IllegalAccessException e) {
@@ -252,6 +298,7 @@ public final class JudgeRunner {
             }
         }
         int code = exitStatus >= 0 ? exitStatus : mainStatus;
+        runShutdownHooks();
         stopAll(group);
         try {
             loader.close();
@@ -259,6 +306,51 @@ public final class JudgeRunner {
             // the loader is dropped either way
         }
         return code;
+    }
+
+    /** What the JVM does with an exception that ends a thread: the thread's handler, else the group's. */
+    private static void reportUncaught(Throwable t) {
+        Thread current = Thread.currentThread();
+        current.getUncaughtExceptionHandler().uncaughtException(current, t);
+    }
+
+    /**
+     * Runs the shutdown hooks the program registered, as the JVM would when it ends. They are kept
+     * in a private map, so this needs --add-opens java.base/java.lang=ALL-UNNAMED; without it
+     * they are skipped, as before.
+     */
+    @SuppressWarnings("unchecked")
+    private static void runShutdownHooks() {
+        List<Thread> hooks;
+        try {
+            Class<?> c = Class.forName("java.lang.ApplicationShutdownHooks");
+            Field f = c.getDeclaredField("hooks");
+            f.setAccessible(true);
+            synchronized (c) {
+                Map<Thread, Thread> map = (Map<Thread, Thread>) f.get(null);
+                if (map == null || map.isEmpty()) {
+                    return;
+                }
+                hooks = new ArrayList<>(map.keySet());
+                map.clear();
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return;
+        }
+        for (Thread hook : hooks) {
+            try {
+                hook.start();
+            } catch (IllegalThreadStateException ignored) {
+                // already started: the JVM would fail the same way
+            }
+        }
+        for (Thread hook : hooks) {
+            try {
+                hook.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     private static void finish(int status) {
@@ -303,7 +395,7 @@ public final class JudgeRunner {
             for (int i = 0; i < st.length; i++) {
                 String cn = st[i].getClassName();
                 if (cn.startsWith("jdk.internal.reflect.") || cn.startsWith("java.lang.reflect.") || cn.equals("JudgeRunner")
-                        || cn.startsWith("JudgeRunner$")) {
+                        || cn.startsWith("JudgeRunner$") || (cn.equals("java.lang.Class") && st[i].getMethodName().startsWith("forName"))) {
                     end = i;
                     break;
                 }

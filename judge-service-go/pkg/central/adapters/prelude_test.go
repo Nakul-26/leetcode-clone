@@ -254,7 +254,7 @@ func TestJavaOneJVMRunnerScript(t *testing.T) {
 		t.Errorf("only Java uses it: got %q", got)
 	}
 	got := StdinRunnerScript("java", base)
-	for _, want := range []string{"JudgeRunner.class", "exec java", `JudgeRunner "$1" "$2" "$3" "$4" Main`, "-XX:+UseSerialGC"} {
+	for _, want := range []string{"JudgeRunner.class", "exec java", `JudgeRunner "$1" "$2" "$3" "$4" Main`, "-XX:+UseSerialGC", "--add-opens java.base/java.lang=ALL-UNNAMED"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("script is missing %q:\n%s", want, got)
 		}

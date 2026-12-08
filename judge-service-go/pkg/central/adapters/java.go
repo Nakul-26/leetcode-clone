@@ -151,7 +151,7 @@ func StdinRunnerScript(language, base string) string {
 	switch {
 	case language == "java" && javaOneJVMEnabled():
 		return `if [ -f ` + javaRunnerDir + `/JudgeRunner.class ]; then
-	exec java ` + jvmHeapFlag + ` -XX:+UseSerialGC -Xshare:auto -cp /usr/share/java/gson.jar:` + javaRunnerDir + ` JudgeRunner "$1" "$2" "$3" "$4" Main
+	exec java ` + jvmHeapFlag + ` -XX:+UseSerialGC -Xshare:auto --add-opens java.base/java.lang=ALL-UNNAMED -cp /usr/share/java/gson.jar:` + javaRunnerDir + ` JudgeRunner "$1" "$2" "$3" "$4" Main
 fi
 ` + base
 	case language == "python" && pyForkEnabled():

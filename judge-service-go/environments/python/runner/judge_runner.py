@@ -20,6 +20,7 @@ import select
 import sys
 import traceback
 import types
+from importlib.machinery import SourceFileLoader
 
 
 def emit(line):
@@ -45,15 +46,28 @@ def exit_status(exc):
 
 def execute(path):
     """Runs the script like "python path" does and returns the exit status."""
+    # "python script.py" gives the script an absolute path (3.9+), which shows in tracebacks and __file__.
+    full = os.path.abspath(path)
     sys.argv = [path]
-    sys.path[0] = os.path.dirname(os.path.abspath(path))
+    sys.path[0] = os.path.dirname(full)
     main = types.ModuleType("__main__")
-    main.__file__ = path
+    main.__file__ = full
+    main.__builtins__ = builtins
+    main.__loader__ = SourceFileLoader("__main__", full)
     sys.modules["__main__"] = main
+    # The launcher's own frames sit below the script's, so give back that much recursion depth:
+    # a script that recurses 990 deep must not fail only because it runs under the launcher.
+    depth = 0
+    frame = sys._getframe()
+    while frame is not None:
+        depth += 1
+        frame = frame.f_back
+    # (+1: the exec() call itself counts one level in CPython's recursion check.)
+    sys.setrecursionlimit(sys.getrecursionlimit() + depth + 1)
     try:
         with open(path, "rb") as f:
             source = f.read()
-        code = compile(source, path, "exec")
+        code = compile(source, full, "exec")
         exec(code, main.__dict__)
         return 0
     except SystemExit as exc:

@@ -45,14 +45,35 @@ still in the code and the images keep working. No data or database change is inv
 
 ## Known differences from the old path
 
-* **Java runner:** a shutdown hook the student registers runs when the whole run ends, not after
-  its own case; code that replaces the security manager can make `System.exit` end the whole run
-  (the judge then reruns the remaining cases). Student code can write forged result lines to the
-  real stderr; it would still need the hidden expected output to pass.
-* **Python fork runner:** none known; each case is a process of its own, checked against separate
-  runs on 20 programs.
+Checked with `docs/judge/bench/runner_edge/` (45 programs, each run plain and through the runner;
+2026-12-08). Both runners now match a plain run apart from the items below.
+
+* **Java runner:**
+  * Shutdown hooks the student registers run when their case ends (needs the
+    `--add-opens java.base/java.lang=ALL-UNNAMED` the judge now passes; without it they are skipped).
+  * `System.exit` stops the calling thread for good, like the real thing, so `finally` blocks do
+    not run. Code that replaces the security manager can still make `System.exit` end the whole run
+    (the judge then reruns the remaining cases).
+  * Student code can write forged result lines to the real stderr; it would still need the hidden
+    expected output to pass.
+  * Needs JDK 11 to 17 (a security manager can be installed, `Thread.stop` works). Raising the base
+    image to JDK 18+ needs `-Djava.security.manager=allow`; 24+ cannot run this runner.
+* **Python fork runner:** a program sees five frames below its own instead of one (the recursion
+  limit is raised to match, so recursion depth is the same). Every case starts from the same random
+  and hash seed, because each case is a fork of one interpreter.
+* **Both runners and the shell loop:** a program that writes more than the stdout or stderr cap is
+  ended on the next write (Python: `BrokenPipeError`, exit 1; Java: exit 141 for stdout; Java does
+  not end the program for stderr). Debug output past 64 KB on stderr can therefore fail a Python
+  submission.
 * **C++ header unit:** a macro defined before the include no longer reaches the header, which is
   why such sources keep the old precompiled header.
+
+Fixed on 2026-12-08, so these only apply to images built before then: tracebacks showed a relative
+script path, `__builtins__` and `__loader__` differed, recursion near the limit failed only under
+the runner (Python); `Thread.setDefaultUncaughtExceptionHandler` was ignored, exits in a second
+thread printed junk and let `main` carry on, a non-public, non-static or non-void `main` was
+accepted, a failing static initializer was reported as a missing class, and shutdown hooks were
+dropped (Java).
 
 ## Housekeeping on shared servers
 
