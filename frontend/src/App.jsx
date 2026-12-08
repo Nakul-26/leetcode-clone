@@ -42,6 +42,7 @@ const ProfilePage = lazyPage(() => import('./pages/ProfilePage'));
 import { auth, system } from './api';
 import { roleInfo } from './utils/roles';
 import ToastHost from './components/ToastHost';
+import ConfirmHost from './components/ConfirmHost';
 
 // Pages other than the first-screen and exam ones load on first visit instead of in the main
 // bundle. After a new deploy an open tab can ask for a chunk that no longer exists; reload once
@@ -216,6 +217,7 @@ function AppContent() {
     return (
         <>
             <ToastHost />
+            <ConfirmHost />
             {banner && (
                 <div className={`system-incident-banner banner-${banner.type}`} style={{
                     backgroundColor: banner.type === 'error' ? 'var(--error)' : banner.type === 'warning' ? 'var(--warning)' : 'var(--primary)',

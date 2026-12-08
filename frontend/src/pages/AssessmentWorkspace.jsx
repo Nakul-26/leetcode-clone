@@ -11,6 +11,7 @@ import { applyDiagnosticMarkers, diagnosticsOf, jumpToLine } from '../utils/edit
 import { defineModernDarkTheme, MONACO_EDITOR_OPTIONS } from '../utils/editorTheme';
 import { buildCustomTests, initialTestCases, emptyTestCase, isStdinProblem, MAX_CUSTOM_TESTS } from '../utils/buildCustomTests';
 import { getApiErrorMessage } from '../utils/assessmentForm';
+import { confirmAction } from '../utils/confirmAction';
 
 // Function and stdin problems are both answered with code; mcq and subjective are not.
 const isCodingProblem = (p) => !['mcq', 'subjective'].includes(p?.problemType);
@@ -722,7 +723,7 @@ const AssessmentWorkspace = () => {
   };
 
   const finishAssessment = async () => {
-    if (window.confirm('Are you sure you want to finish the assessment?')) {
+    if (await confirmAction('Are you sure you want to finish the assessment?', { confirmLabel: 'Finish', danger: true })) {
       await finishAttempt();
     }
   };

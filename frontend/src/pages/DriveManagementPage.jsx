@@ -4,6 +4,7 @@ import { Plus, Edit2, Trash2, Users, Building2, AlertCircle } from 'lucide-react
 import { drives } from '../api';
 import { getApiErrorMessage } from '../utils/assessmentForm';
 import { notify } from '../utils/notify';
+import { confirmAction } from '../utils/confirmAction';
 
 const STATUS_STYLES = {
   Draft: { color: 'var(--warning)', bg: 'rgba(245, 158, 11, 0.1)' },
@@ -32,7 +33,7 @@ const DriveManagementPage = () => {
   }, []);
 
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this drive? This cannot be undone.')) {
+    if (await confirmAction('Are you sure you want to delete this drive? This cannot be undone.', { confirmLabel: 'Delete', danger: true })) {
       try {
         await drives.delete(id);
         fetchDrives();

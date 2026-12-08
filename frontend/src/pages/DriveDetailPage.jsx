@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, Circle, XCircle, LogOut } from 'lucide-react';
 import { drives } from '../api';
 import { getApiErrorMessage } from '../utils/assessmentForm';
 import { notify } from '../utils/notify';
+import { confirmAction } from '../utils/confirmAction';
 
 const ROUND_ICON = {
   Pass: <CheckCircle2 size={18} color="var(--success)" />,
@@ -39,7 +40,7 @@ const DriveDetailPage = () => {
   }, [fetchData]);
 
   const handleWithdraw = async () => {
-    if (!window.confirm('Withdraw from this drive? You cannot re-enroll yourself once withdrawn.')) return;
+    if (!await confirmAction('Withdraw from this drive? You cannot re-enroll yourself once withdrawn.', { confirmLabel: 'Withdraw', danger: true })) return;
     setWithdrawing(true);
     try {
       await drives.withdraw(candidacy._id);

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { KeyRound, AlertCircle, Copy, Check, Ban, BarChart3, Plus } from 'lucide-react';
 import { admin, billing } from '../api';
+import { confirmAction } from '../utils/confirmAction';
 
 // API keys for the public judge APIs (codeAssess, integration, Arventiq), so issuing one,
 // such as the long-lived key the load test uses, takes a form instead of a console snippet.
@@ -115,7 +116,7 @@ const ApiKeysPage = ({ user }) => {
   };
 
   const handleRevoke = async (client) => {
-    if (!window.confirm(`Revoke "${client.name}"? Anything using this key stops working immediately.`)) return;
+    if (!await confirmAction(`Revoke "${client.name}"? Anything using this key stops working immediately.`, { confirmLabel: 'Revoke', danger: true })) return;
     setError(null);
     try {
       await admin.revokeApiClient(client._id);

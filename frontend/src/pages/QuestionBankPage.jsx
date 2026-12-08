@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { questions } from '../api';
 import { notify } from '../utils/notify';
 import { getApiErrorMessage } from '../utils/assessmentForm';
+import { confirmAction } from '../utils/confirmAction';
 
 const QuestionBankPage = ({ user }) => {
   const navigate = useNavigate();
@@ -42,7 +43,7 @@ const QuestionBankPage = ({ user }) => {
   useEffect(() => { fetchQuestions(); }, [fetchQuestions]);
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this question?')) return;
+    if (!await confirmAction('Delete this question?', { confirmLabel: 'Delete', danger: true })) return;
     try {
       await questions.delete(id);
       fetchQuestions();

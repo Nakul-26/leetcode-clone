@@ -4,6 +4,7 @@ import { Play, AlertTriangle, CheckCircle2, Clipboard, Code2, Hourglass, Monitor
 import api, { assessments } from '../api';
 import { notify } from '../utils/notify';
 import { getApiErrorMessage } from '../utils/assessmentForm';
+import { confirmAction } from '../utils/confirmAction';
 
 const AssessmentAttemptDetailPage = () => {
   const { attemptId } = useParams();
@@ -36,7 +37,7 @@ const AssessmentAttemptDetailPage = () => {
   }, [attemptId]);
 
   const handleRejudge = async (submissionId) => {
-    if (!window.confirm("Are you sure you want to rejudge this single submission?")) {
+    if (!await confirmAction("Are you sure you want to rejudge this single submission?", { confirmLabel: 'Rejudge' })) {
       return;
     }
     try {

@@ -5,6 +5,7 @@ import { admin, submissions, system } from '../api';
 import LanguageStatsCard from '../components/LanguageStatsCard';
 import { notify } from '../utils/notify';
 import { getApiErrorMessage } from '../utils/assessmentForm';
+import { confirmAction } from '../utils/confirmAction';
 
 function formatTimestamp(ts) {
   if (!ts) return 'N/A';
@@ -106,7 +107,7 @@ const SystemDashboardPage = ({ user }) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!window.confirm("WARNING: This will overwrite current database state with backup file. Are you sure you want to proceed?")) {
+    if (!await confirmAction("WARNING: This will overwrite current database state with backup file. Are you sure you want to proceed?", { confirmLabel: 'Restore backup', danger: true })) {
       e.target.value = null;
       return;
     }

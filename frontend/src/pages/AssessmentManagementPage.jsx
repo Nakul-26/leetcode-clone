@@ -4,6 +4,7 @@ import { Plus, Edit2, Trash2, Users, Calendar, AlertCircle, Settings, Eye } from
 import { assessments } from '../api';
 import { notify } from '../utils/notify';
 import { getApiErrorMessage } from '../utils/assessmentForm';
+import { confirmAction } from '../utils/confirmAction';
 
 const AssessmentManagementPage = () => {
   const [assessmentList, setAssessmentList] = useState([]);
@@ -26,7 +27,7 @@ const AssessmentManagementPage = () => {
   }, []);
 
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this assessment?')) {
+    if (await confirmAction('Are you sure you want to delete this assessment?', { confirmLabel: 'Delete', danger: true })) {
       try {
         await assessments.delete(id);
         fetchAssessments();

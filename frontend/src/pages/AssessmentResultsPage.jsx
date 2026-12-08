@@ -5,6 +5,7 @@ import { downloadRowsAsExcel } from '../utils/excel';
 import api, { assessments } from '../api';
 import { notify } from '../utils/notify';
 import { getApiErrorMessage } from '../utils/assessmentForm';
+import { confirmAction } from '../utils/confirmAction';
 
 const AssessmentResultsPage = () => {
   const { id } = useParams();
@@ -56,7 +57,7 @@ const AssessmentResultsPage = () => {
   };
 
   const handleRejudgeAssessment = async () => {
-    if (!window.confirm("Are you sure you want to rejudge all submissions for this entire assessment? This will reset all student scores and queue them for evaluation. This action is irreversible.")) {
+    if (!await confirmAction("Are you sure you want to rejudge all submissions for this entire assessment? This will reset all student scores and queue them for evaluation. This action is irreversible.", { confirmLabel: 'Rejudge all', danger: true })) {
       return;
     }
     try {
@@ -72,7 +73,7 @@ const AssessmentResultsPage = () => {
   };
 
   const handleRejudgeProblem = async (problemId, problemTitle) => {
-    if (!window.confirm(`Are you sure you want to rejudge all submissions for "${problemTitle}" in this assessment?`)) {
+    if (!await confirmAction(`Are you sure you want to rejudge all submissions for "${problemTitle}" in this assessment?`, { confirmLabel: 'Rejudge' })) {
       return;
     }
     try {
@@ -93,7 +94,7 @@ const AssessmentResultsPage = () => {
       ? "Are you sure you want to LOCK this assessment? Students will be blocked from editing code, running tests, or making submissions immediately."
       : "Are you sure you want to UNLOCK this assessment? Students will be allowed to resume work.";
     
-    if (!window.confirm(confirmMessage)) return;
+    if (!await confirmAction(confirmMessage, { confirmLabel: isLocking ? 'Lock' : 'Unlock', danger: isLocking })) return;
 
     try {
       setRefreshing(true);

@@ -4,6 +4,7 @@ import { ArrowLeft, UserPlus, Wand2, Check, X, ArrowRight, LogOut, CalendarPlus 
 import { drives, admin, interviewSlots } from '../api';
 import { getApiErrorMessage } from '../utils/assessmentForm';
 import { notify } from '../utils/notify';
+import { confirmAction } from '../utils/confirmAction';
 
 const COLUMNS = ['Applied', 'InProgress', 'RoundPassed', 'RoundFailed', 'Selected', 'Rejected', 'Withdrawn'];
 
@@ -90,7 +91,7 @@ const DrivePipelinePage = () => {
   };
 
   const handleAutoEnroll = async () => {
-    if (!window.confirm('Auto-enroll all eligible students based on this drive\'s section filters?')) return;
+    if (!await confirmAction('Auto-enroll all eligible students based on this drive\'s section filters?', { confirmLabel: 'Enroll' })) return;
     setEnrolling(true);
     try {
       const res = await drives.enrollEligible(id);
@@ -130,8 +131,8 @@ const DrivePipelinePage = () => {
     withAction(candidateId, () => drives.reject(candidateId, reason));
   };
 
-  const withdraw = (candidateId) => {
-    if (!window.confirm('Mark this candidate as withdrawn?')) return;
+  const withdraw = async (candidateId) => {
+    if (!await confirmAction('Mark this candidate as withdrawn?', { confirmLabel: 'Withdraw', danger: true })) return;
     withAction(candidateId, () => drives.withdraw(candidateId));
   };
 

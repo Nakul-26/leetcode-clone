@@ -4,6 +4,7 @@ import { readWorkbookRows, downloadAoaAsExcel, downloadRowsAsExcel } from '../ut
 import { admin } from '../api';
 import { notify } from '../utils/notify';
 import { getApiErrorMessage } from '../utils/assessmentForm';
+import { confirmAction } from '../utils/confirmAction';
 
 const NEW_USER_DEFAULTS = { name: '', email: '', password: '', role: 'student', usn: '', section: '' };
 
@@ -179,7 +180,7 @@ const UserManagementPage = () => {
 
     const invalidUsersCount = previewUsers.filter(u => !u.isValid).length;
     if (invalidUsersCount > 0) {
-      if (!window.confirm(`There are ${invalidUsersCount} rows with errors. They will be skipped. Proceed with importing valid users?`)) {
+      if (!await confirmAction(`There are ${invalidUsersCount} rows with errors. They will be skipped. Proceed with importing valid users?`, { confirmLabel: 'Import valid users' })) {
         return;
       }
     }
@@ -229,7 +230,7 @@ const UserManagementPage = () => {
   };
 
   const handleDeleteUser = async (userId, userName) => {
-    if (!window.confirm(`Remove ${userName}? This frees their seat and cannot be undone.`)) return;
+    if (!await confirmAction(`Remove ${userName}? This frees their seat and cannot be undone.`, { confirmLabel: 'Remove', danger: true })) return;
 
     try {
       await admin.deleteUser(userId);

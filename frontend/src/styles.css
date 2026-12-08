@@ -1431,3 +1431,28 @@ nav a.role-badge {
   padding: 0 2px;
 }
 .toast-close:hover { color: var(--text); }
+
+/* Dialogs raised by confirmAction() (components/ConfirmHost.jsx) */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.6);
+}
+.confirm-dialog {
+  width: 100%;
+  max-width: 440px;
+  padding: 24px;
+  border-radius: 12px;
+  border: 1px solid var(--border-bright);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+}
+.confirm-message { margin: 0 0 20px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.button-danger { background: var(--error); border-color: var(--error); color: #fff; }

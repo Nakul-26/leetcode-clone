@@ -6,6 +6,7 @@ import { buildProblemPayload, buildMcqPayload, buildSubjectivePayload, buildStdi
 import TestCasesEditor from '../components/TestCasesEditor';
 import AlternateSolutionFields from '../components/AlternateSolutionFields';
 import { PROBLEM_TEMPLATES } from '../utils/problemTemplates';
+import { confirmAction } from '../utils/confirmAction';
 
 const AddProblemPage = ({ user }) => {
   const navigate = useNavigate();
@@ -178,14 +179,14 @@ const AddProblemPage = ({ user }) => {
     }
   };
 
-  const handleTemplateSelect = (e) => {
+  const handleTemplateSelect = async (e) => {
     const templateId = e.target.value;
     if (!templateId) return;
 
     const template = PROBLEM_TEMPLATES.find(t => t.id === templateId);
     if (!template) return;
 
-    if (window.confirm(`Applying template "${template.label}" will overwrite current function, parameters, and test cases. Continue?`)) {
+    if (await confirmAction(`Applying template "${template.label}" will overwrite current function, parameters, and test cases. Continue?`, { confirmLabel: 'Apply template' })) {
       setFormData({
         ...formData,
         ...template.data
