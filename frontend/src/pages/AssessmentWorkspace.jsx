@@ -1410,8 +1410,9 @@ const AssessmentWorkspace = () => {
                             </div>
 
                             <div>
-                              <label style={{ fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '8px', display: 'block' }}>{isStdinProblem(currentProblem) ? 'Input (what your program reads)' : 'JSON Input Array'}</label>
+                              <label htmlFor="workspace-custom-input" style={{ fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '8px', display: 'block' }}>{isStdinProblem(currentProblem) ? 'Input (what your program reads)' : 'JSON Input Array'}</label>
                               <textarea
+                                id="workspace-custom-input"
                                 value={currentTestCases[currentActiveIdx] || ''}
                                 onChange={(e) => handleTestCaseChange(currentProblem._id, currentActiveIdx, e.target.value)}
                                 placeholder={isStdinProblem(currentProblem) ? 'e.g.\n3\n1 2 3' : 'e.g., [[2,7,11,15], 9]'}

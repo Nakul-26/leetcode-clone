@@ -199,8 +199,8 @@ const ApiKeysPage = ({ user }) => {
           <input id="apikeys-name" type="text" required placeholder="e.g. loadtest, Acme exam portal" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </div>
 
-        <div className="form-group mb-4">
-          <label>Scopes</label>
+        <div className="form-group mb-4" role="group" aria-labelledby="apikeys-scopes-label">
+          <label id="apikeys-scopes-label">Scopes</label>
           {SCOPES.map((s) => (
             <label key={s.id} className="flex-center gap-2" style={{ justifyContent: 'flex-start', fontWeight: 400, textTransform: 'none' }}>
               <input type="checkbox" checked={form.scopes.includes(s.id)} onChange={() => toggleScope(s.id)} style={{ width: 16, height: 16 }} />
