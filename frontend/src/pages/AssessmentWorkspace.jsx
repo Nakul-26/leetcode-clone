@@ -524,7 +524,7 @@ const AssessmentWorkspace = () => {
     });
   };
 
-  const checkStatus = async (submissionId, problemId) => {
+  const checkStatus = useCallback(async (submissionId, problemId) => {
     if (statusWaitRefs.current[problemId]) return;
     const controller = new AbortController();
     statusWaitRefs.current[problemId] = controller;
@@ -585,7 +585,7 @@ const AssessmentWorkspace = () => {
     } finally {
       if (statusWaitRefs.current[problemId] === controller) delete statusWaitRefs.current[problemId];
     }
-  };
+  }, [attemptId]);
 
   useEffect(() => {
     if (!attemptId || !problems.length || !attemptActive) return;
@@ -599,7 +599,7 @@ const AssessmentWorkspace = () => {
       setSubmissionMap(prev => ({ ...prev, [problem._id]: { _id: recoveryId, status: 'Reconnecting' } }));
       void checkStatus(recoveryId, problem._id);
     }
-  }, [attemptId, attemptActive, problems]);
+  }, [attemptId, attemptActive, problems, checkStatus]);
 
   const [isRunning, setIsRunning] = useState(false);
   const [runResultMap, setRunResultMap] = useState({});
