@@ -7,6 +7,8 @@ import { notify } from '../utils/notify';
 import { getApiErrorMessage } from '../utils/assessmentForm';
 import { confirmAction } from '../utils/confirmAction';
 
+const ATTENDANCE_PAGE = 100;
+
 const AssessmentResultsPage = () => {
   const { id } = useParams();
   const [assessment, setAssessment] = useState(null);
@@ -18,6 +20,8 @@ const AssessmentResultsPage = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [riskFilter, setRiskFilter] = useState('');
+  // A class can be a thousand students; the table draws a page of rows at a time.
+  const [visibleRows, setVisibleRows] = useState(ATTENDANCE_PAGE);
   const [announcementText, setAnnouncementText] = useState('');
   const [activeTab, setActiveTab] = useState('attendance'); // 'attendance' or 'analytics'
   const [selectedChallengeAttempt, setSelectedChallengeAttempt] = useState(null);
@@ -155,7 +159,8 @@ const AssessmentResultsPage = () => {
 
   useEffect(() => {
     fetchData();
-    const interval = setInterval(() => fetchData(true), 30000);
+    // No refresh for a hidden tab: a dashboard left open overnight would otherwise keep polling.
+    const interval = setInterval(() => { if (!document.hidden) fetchData(true); }, 30000);
     return () => clearInterval(interval);
   }, [fetchData]);
 
@@ -508,13 +513,13 @@ const AssessmentResultsPage = () => {
                 type="text" 
                 placeholder="Search students..." 
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setVisibleRows(ATTENDANCE_PAGE); }}
                 style={{ paddingLeft: '40px', background: 'var(--bg)' }}
               />
             </div>
             <select 
               value={statusFilter} 
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => { setStatusFilter(e.target.value); setVisibleRows(ATTENDANCE_PAGE); }}
               style={{ width: '200px', background: 'var(--bg)' }}
             >
               <option value="">All Statuses</option>
@@ -525,7 +530,7 @@ const AssessmentResultsPage = () => {
             </select>
             <select 
               value={riskFilter} 
-              onChange={(e) => setRiskFilter(e.target.value)}
+              onChange={(e) => { setRiskFilter(e.target.value); setVisibleRows(ATTENDANCE_PAGE); }}
               style={{ width: '150px', background: 'var(--bg)' }}
             >
               <option value="">All Risks</option>
@@ -549,7 +554,7 @@ const AssessmentResultsPage = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredAttendance.map((a) => (
+                {filteredAttendance.slice(0, visibleRows).map((a) => (
                   <tr key={a.studentId}>
                     <td>
                       <div style={{ fontWeight: '600' }}>{a.name}</div>
@@ -673,6 +678,16 @@ const AssessmentResultsPage = () => {
               </tbody>
             </table>
           </div>
+          {filteredAttendance.length > visibleRows && (
+            <div className="flex-center gap-3" style={{ padding: '16px' }}>
+              <span className="text-muted" style={{ fontSize: '0.85rem' }}>
+                Showing {visibleRows} of {filteredAttendance.length}
+              </span>
+              <button type="button" className="button button-outline" onClick={() => setVisibleRows((n) => n + ATTENDANCE_PAGE)}>
+                Show more
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         analytics && (
