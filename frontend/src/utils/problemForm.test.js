@@ -33,6 +33,27 @@ describe('problemForm Utility', () => {
       expect(payload.isPremium).toBe(true);
     });
 
+    it('flags test case inputs and outputs that do not match the declared types', () => {
+      const base = {
+        title: 'T', description: 'D', functionName: 'f', returnType: 'number',
+        parameters: [{ name: 'nums', type: 'array<number>' }, { name: 'k', type: 'number' }],
+        referenceSolution: 'x', solutionLanguage: 'javascript', difficulty: 'Easy'
+      };
+      const bad = buildProblemPayload({
+        ...base,
+        testCases: [
+          { inputs: '[[1,2], "3"]', expected: '3', isSample: true },
+          { inputs: '[[1,2], 3]', expected: '"three"', isSample: false },
+          { inputs: '[[1,2], 3]', expected: 'abc', isSample: false }
+        ]
+      }).errors;
+      expect(bad['testCases.0.inputs']).toBe('Input 2 (k): expected a number, got a string');
+      expect(bad['testCases.1.expected']).toBe('Expected output: expected a number, got a string');
+      expect(bad['testCases.2.expected']).toMatch(/valid JSON for return type number/);
+      const good = buildProblemPayload({ ...base, testCases: [{ inputs: '[[1,2], 3]', expected: '3', isSample: true }] });
+      expect(good.errors).toEqual({});
+    });
+
     it('returns errors for empty fields', () => {
       const formData = {};
       const { errors } = buildProblemPayload(formData);

@@ -1,4 +1,4 @@
-import { isValidType } from "./typeValidator";
+import { isValidType, checkValueAgainstType } from "./typeValidator";
 
 // What the second-solution language picker shows before the author picks one.
 export const DEFAULT_ALTERNATE_LANGUAGE = "python";
@@ -60,7 +60,8 @@ function normalizeExpectedValue(rawValue) {
   }
 }
 
-function normalizeTestCases(testCases = [], parameterCount, errors) {
+function normalizeTestCases(testCases = [], parameters = [], returnType, errors) {
+  const parameterCount = parameters.length;
   if (testCases.length === 0) {
     addError(errors, "testCases", "At least one test case is required");
     return [];
@@ -89,6 +90,34 @@ function normalizeTestCases(testCases = [], parameterCount, errors) {
 
     if (parsedInputs.length !== parameterCount) {
       addError(errors, rowKey, `Expected ${parameterCount} input(s) but got ${parsedInputs.length}`);
+    } else {
+      for (let p = 0; p < parameters.length; p += 1) {
+        const mismatch = checkValueAgainstType(parsedInputs[p], parameters[p].type);
+        if (mismatch) {
+          addError(errors, inputsKey, `Input ${p + 1} (${parameters[p].name}): ${mismatch}`);
+          break;
+        }
+      }
+    }
+
+    const expectedText = String(testCase.expected ?? "").trim();
+    if (expectedText && returnType && isValidType(returnType)) {
+      let expectedValue;
+      let parses = true;
+      try {
+        expectedValue = JSON.parse(expectedText);
+      } catch {
+        parses = false;
+      }
+      const expectedKey = `testCases.${index}.expected`;
+      if (!parses) {
+        if (String(returnType).trim() !== "string") {
+          addError(errors, expectedKey, `Expected output must be valid JSON for return type ${returnType}`);
+        }
+      } else {
+        const mismatch = checkValueAgainstType(expectedValue, returnType);
+        if (mismatch) addError(errors, expectedKey, `Expected output: ${mismatch}`);
+      }
     }
 
     if (testCase.isSample) {
@@ -139,7 +168,7 @@ export function buildProblemPayload(formData) {
   }
 
   const parameters = normalizeParameters(formData.parameters || [], errors);
-  const testCases = normalizeTestCases(formData.testCases || [], parameters.length, errors);
+  const testCases = normalizeTestCases(formData.testCases || [], parameters, returnType, errors);
 
   if (Object.keys(errors).length > 0) {
     return { errors };

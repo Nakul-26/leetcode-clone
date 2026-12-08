@@ -9,7 +9,7 @@ import { switchLanguage, hasOwnWork } from '../utils/codeDrafts';
 import { SUPPORTED_LANGUAGES } from '../utils/languages';
 import { applyDiagnosticMarkers, diagnosticsOf, jumpToLine } from '../utils/editorDiagnostics';
 import { defineModernDarkTheme, MONACO_EDITOR_OPTIONS } from '../utils/editorTheme';
-import { buildCustomTests, initialTestCases, emptyTestCase, isStdinProblem, MAX_CUSTOM_TESTS } from '../utils/buildCustomTests';
+import { buildCustomTests, testCaseIssues, initialTestCases, emptyTestCase, isStdinProblem, MAX_CUSTOM_TESTS } from '../utils/buildCustomTests';
 import { getApiErrorMessage } from '../utils/assessmentForm';
 import { confirmAction } from '../utils/confirmAction';
 
@@ -619,6 +619,17 @@ const AssessmentWorkspace = () => {
 
     let tests = [];
     const tcs = testCasesMap[currentProblem._id] || ['[]'];
+    const issues = testCaseIssues(tcs, currentProblem);
+    const badCase = issues.findIndex(Boolean);
+    if (badCase >= 0) {
+      setActiveTestCaseIdxMap(prev => ({ ...prev, [currentProblem._id]: badCase }));
+      setRunResultMap(prev => ({
+        ...prev,
+        [currentProblem._id]: { status: 'Error', error: `Test case ${badCase + 1} is not valid: ${issues[badCase]}` }
+      }));
+      setIsRunning(false);
+      return;
+    }
     try {
       tests = buildCustomTests(tcs, currentProblem);
     } catch (err) {
@@ -746,6 +757,7 @@ const AssessmentWorkspace = () => {
   const currentRunResult = runResultMap[currentProblem._id];
 
   const currentTestCases = testCasesMap[currentProblem._id] || ['[]'];
+  const currentCaseIssues = testCaseIssues(currentTestCases, currentProblem);
   const currentActiveIdx = activeTestCaseIdxMap[currentProblem._id] || 0;
 
   return (
@@ -1390,10 +1402,10 @@ const AssessmentWorkspace = () => {
                                       borderRadius: '100px',
                                       background: currentActiveIdx === idx ? 'var(--primary-glow)' : 'var(--bg)',
                                       color: currentActiveIdx === idx ? 'var(--primary)' : 'var(--text-secondary)',
-                                      border: `1px solid ${currentActiveIdx === idx ? 'var(--primary)' : 'var(--border)'}` 
+                                      border: `1px solid ${currentCaseIssues[idx] ? 'var(--error)' : currentActiveIdx === idx ? 'var(--primary)' : 'var(--border)'}` 
                                     }}
                                   >
-                                    Case {idx + 1}
+                                    Case {idx + 1}{currentCaseIssues[idx] ? ' !' : ''}
                                   </button>
                                 ))}
                                 <button 
@@ -1425,8 +1437,15 @@ const AssessmentWorkspace = () => {
                                 value={currentTestCases[currentActiveIdx] || ''}
                                 onChange={(e) => handleTestCaseChange(currentProblem._id, currentActiveIdx, e.target.value)}
                                 placeholder={isStdinProblem(currentProblem) ? 'e.g.\n3\n1 2 3' : 'e.g., [[2,7,11,15], 9]'}
-                                style={{ height: '120px', fontSize: '0.9rem', fontFamily: "'JetBrains Mono', monospace", background: 'var(--bg)', width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid var(--border)', color: 'var(--text)' }}
+                                style={{ height: '120px', fontSize: '0.9rem', fontFamily: "'JetBrains Mono', monospace", background: 'var(--bg)', width: '100%', padding: '12px', borderRadius: '8px', border: `1px solid ${currentCaseIssues[currentActiveIdx] ? 'var(--error)' : 'var(--border)'}`, color: 'var(--text)' }}
+                                aria-invalid={currentCaseIssues[currentActiveIdx] ? 'true' : undefined}
+                                aria-describedby={currentCaseIssues[currentActiveIdx] ? 'workspace-custom-input-error' : undefined}
                               />
+                              {currentCaseIssues[currentActiveIdx] && (
+                                <div id="workspace-custom-input-error" className="error-text" role="alert" style={{ marginTop: '6px' }}>
+                                  Case {currentActiveIdx + 1}: {currentCaseIssues[currentActiveIdx]}
+                                </div>
+                              )}
                             </div>
                           </div>
                         )}

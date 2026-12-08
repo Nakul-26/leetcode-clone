@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isValidType, mapType } from './typeValidator';
+import { isValidType, mapType, checkValueAgainstType } from './typeValidator';
 
 describe('typeValidator Utility', () => {
   describe('isValidType', () => {
@@ -41,6 +41,29 @@ describe('typeValidator Utility', () => {
     it('maps to Go', () => {
       expect(mapType('go', 'number')).toBe('int');
       expect(mapType('go', 'array<number>')).toBe('[]int');
+    });
+  });
+
+  describe('checkValueAgainstType', () => {
+    it('accepts values that fit', () => {
+      expect(checkValueAgainstType(5, 'number')).toBeNull();
+      expect(checkValueAgainstType('a', 'string')).toBeNull();
+      expect(checkValueAgainstType(true, 'boolean')).toBeNull();
+      expect(checkValueAgainstType([1, 2], 'array<number>')).toBeNull();
+      expect(checkValueAgainstType([[1], [2, 3]], 'matrix<number>')).toBeNull();
+      expect(checkValueAgainstType([1, null, 3], 'tree<number>')).toBeNull();
+    });
+    it('explains values that do not', () => {
+      expect(checkValueAgainstType('5', 'number')).toBe('expected a number, got a string');
+      expect(checkValueAgainstType(5, 'string')).toBe('expected a string, got a number');
+      expect(checkValueAgainstType('true', 'boolean')).toBe('expected true or false, got a string');
+      expect(checkValueAgainstType(5, 'array<number>')).toBe('expected an array, got a number');
+      expect(checkValueAgainstType([1, 'x'], 'array<number>')).toBe('item 2: expected a number, got a string');
+      expect(checkValueAgainstType([1, 2], 'matrix<number>')).toBe('item 1: expected an array, got a number');
+      expect(checkValueAgainstType(null, 'number')).toBe('expected a number, got null');
+    });
+    it('does not fail on an unknown type', () => {
+      expect(checkValueAgainstType(5, 'widget')).toBeNull();
     });
   });
 });

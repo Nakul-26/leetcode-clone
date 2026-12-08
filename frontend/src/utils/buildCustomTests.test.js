@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildCustomTests, initialTestCases, emptyTestCase, MAX_CUSTOM_TESTS } from './buildCustomTests';
+import { buildCustomTests, initialTestCases, emptyTestCase, testCaseIssue, testCaseIssues, MAX_CUSTOM_TESTS } from './buildCustomTests';
 
 const fnProblem = {
   problemType: 'function',
@@ -44,5 +44,37 @@ describe('buildCustomTests (JUDGE_FIX_PLAN Phase 6)', () => {
 
   it('throws on invalid JSON for function problems', () => {
     expect(() => buildCustomTests(['[1,'], fnProblem)).toThrow();
+  });
+
+  describe('testCaseIssue: tells the student what is wrong with a case', () => {
+    const typed = {
+      problemType: 'function',
+      parameters: [{ name: 'nums', type: 'array<number>' }, { name: 'target', type: 'number' }]
+    };
+    it('accepts a good case and ignores blank ones', () => {
+      expect(testCaseIssue('[[2,7,11,15], 9]', typed)).toBeNull();
+      expect(testCaseIssue('[]', typed)).toBeNull();
+      expect(testCaseIssue('', typed)).toBeNull();
+    });
+    it('reports invalid JSON', () => {
+      expect(testCaseIssue('[[2,7', typed)).toMatch(/not valid JSON/);
+      expect(testCaseIssue('[nums, 9]', typed)).toMatch(/not valid JSON/);
+    });
+    it('reports the wrong number of arguments by name', () => {
+      expect(testCaseIssue('[[2,7]]', typed)).toMatch(/expected 2 arguments \(nums, target\) but found 1/);
+    });
+    it('reports a value of the wrong type', () => {
+      expect(testCaseIssue('[[2,7], "9"]', typed)).toBe('target: expected a number, got a string.');
+      expect(testCaseIssue('[[2,"x"], 9]', typed)).toBe('nums: item 2: expected a number, got a string.');
+    });
+    it('hints to wrap a single list argument', () => {
+      const one = { problemType: 'function', parameters: [{ name: 'nums', type: 'array<number>' }] };
+      expect(testCaseIssue('[1,2,3]', one)).toMatch(/wrap it again: \[\[1,2,3\]\]/);
+      expect(testCaseIssue('[[1,2,3]]', one)).toBeNull();
+    });
+    it('never rejects stdin text and returns one entry per case', () => {
+      expect(testCaseIssue('anything { at all', { problemType: 'stdin' })).toBeNull();
+      expect(testCaseIssues(['[[1],2]', '[1'], typed)).toHaveLength(2);
+    });
   });
 });

@@ -221,6 +221,7 @@ const TestCasesEditor = ({ formData, onChange, fieldError, fieldClassName }) => 
                     onChange={(e) => updateRow(i, 'expected', e.target.value)}
                     style={{ ...monoStyle, minHeight: stdin ? '60px' : '40px' }}
                   />
+                  {fieldError(`testCases.${i}.expected`) && <div className="error-text">{fieldError(`testCases.${i}.expected`)}</div>}
                   {check?.error && (
                     <div className="error-text" data-testid={`check-error-${i}`}>The reference solution failed on this input: {check.error}</div>
                   )}

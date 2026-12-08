@@ -176,3 +176,57 @@ export function mapType(language, typeStr) {
   return mapped || (language === 'cpp' ? 'auto' : 'Object');
 }
 
+
+const describeValue = (value) => {
+  if (value === null || value === undefined) return 'null';
+  if (Array.isArray(value)) return 'an array';
+  if (typeof value === 'object') return 'an object';
+  return `a ${typeof value}`;
+};
+
+/**
+ * Checks a parsed JSON value against a platform type. Returns null when it fits, otherwise a
+ * short reason ("expected a number, got a string"). Trees and linked lists are written as arrays
+ * (null allowed for a missing node); graphs only have to be an array. An unknown type never fails.
+ */
+export function checkValueAgainstType(value, typeStr) {
+  const match = String(typeStr || '').trim().match(TYPE_REGEX);
+  if (!match || !VALID_KINDS.has(match[1])) return null;
+  const [, kind, inner] = match;
+
+  switch (kind) {
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value) ? null : `expected a number, got ${describeValue(value)}`;
+    case 'string':
+      return typeof value === 'string' ? null : `expected a string, got ${describeValue(value)}`;
+    case 'boolean':
+      return typeof value === 'boolean' ? null : `expected true or false, got ${describeValue(value)}`;
+    case 'void':
+      return null;
+    case 'matrix':
+    case 'array': {
+      if (!Array.isArray(value)) return `expected an array, got ${describeValue(value)}`;
+      for (let i = 0; i < value.length; i += 1) {
+        const problem = kind === 'matrix'
+          ? (Array.isArray(value[i])
+            ? value[i].map((cell) => checkValueAgainstType(cell, inner)).find(Boolean)
+            : `expected an array, got ${describeValue(value[i])}`)
+          : checkValueAgainstType(value[i], inner);
+        if (problem) return `item ${i + 1}: ${problem}`;
+      }
+      return null;
+    }
+    case 'tree':
+    case 'linkedlist': {
+      if (!Array.isArray(value)) return `expected an array, got ${describeValue(value)}`;
+      for (let i = 0; i < value.length; i += 1) {
+        if (value[i] === null) continue;
+        const problem = checkValueAgainstType(value[i], inner);
+        if (problem) return `item ${i + 1}: ${problem}`;
+      }
+      return null;
+    }
+    default:
+      return Array.isArray(value) ? null : `expected an array, got ${describeValue(value)}`;
+  }
+}

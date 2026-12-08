@@ -1,3 +1,5 @@
+import { checkValueAgainstType } from './typeValidator';
+
 // The editable test cases under the IDE, for Run (JUDGE_FIX_PLAN Phase 6).
 //
 // Function problems: each case is a JSON array of arguments, e.g. [[2,7,11,15], 9].
@@ -48,4 +50,37 @@ export function buildCustomTests(testCaseStrings, problem) {
     const parsed = JSON.parse(str || '[]');
     return { inputs: Array.isArray(parsed) ? parsed : [parsed] };
   });
+}
+
+// What is wrong with one function-problem case, or null when it is fine (or blank). Stdin text is
+// free-form, so it is never rejected. The message names the parameter, so a student can fix it.
+export function testCaseIssue(str, problem) {
+  if (isStdinProblem(problem) || isBlankTestCase(str, problem)) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(str);
+  } catch (err) {
+    return `not valid JSON (${String(err.message).replace(/^JSON\.parse: /, '')}). Write the arguments as a JSON array, like [[2,7,11,15], 9].`;
+  }
+  const args = Array.isArray(parsed) ? parsed : [parsed];
+  const params = (problem?.parameters || []).filter((p) => p?.name);
+  if (params.length === 0) return null;
+
+  if (args.length !== params.length) {
+    const names = params.map((p) => p.name).join(', ');
+    const wrapHint = params.length === 1 && Array.isArray(parsed) && !checkValueAgainstType(parsed, params[0].type)
+      ? ` If the whole list is the one argument, wrap it again: [${str.trim()}].`
+      : '';
+    return `expected ${params.length} argument${params.length === 1 ? '' : 's'} (${names}) but found ${args.length}.${wrapHint}`;
+  }
+  for (let i = 0; i < params.length; i += 1) {
+    const problemText = checkValueAgainstType(args[i], params[i].type);
+    if (problemText) return `${params[i].name}: ${problemText}.`;
+  }
+  return null;
+}
+
+// One entry per case: the problem text, or null.
+export function testCaseIssues(testCaseStrings, problem) {
+  return testCaseStrings.map((str) => testCaseIssue(str, problem));
 }

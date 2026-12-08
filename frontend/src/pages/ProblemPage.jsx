@@ -8,7 +8,7 @@ import { starterCode } from '../utils/buildTemplate';
 import { switchLanguage, hasOwnWork, loadPracticeCode, savePracticeCode } from '../utils/codeDrafts';
 import { SUPPORTED_LANGUAGES } from '../utils/languages';
 import { defineModernDarkTheme, MONACO_EDITOR_OPTIONS } from '../utils/editorTheme';
-import { buildCustomTests, initialTestCases, emptyTestCase, isStdinProblem, MAX_CUSTOM_TESTS } from '../utils/buildCustomTests';
+import { buildCustomTests, testCaseIssues, initialTestCases, emptyTestCase, isStdinProblem, MAX_CUSTOM_TESTS } from '../utils/buildCustomTests';
 import { applyDiagnosticMarkers, diagnosticsOf, jumpToLine } from '../utils/editorDiagnostics';
 
 const ProblemPage = ({ user }) => {
@@ -157,6 +157,15 @@ const ProblemPage = ({ user }) => {
     setShowConsole(true);
     setConsoleTab('result');
 
+    const issues = testCaseIssues(testCases, problem);
+    const badCase = issues.findIndex(Boolean);
+    if (badCase >= 0) {
+      setActiveTestCaseIdx(badCase);
+      setRunResult({ status: 'Error', error: `Test case ${badCase + 1} is not valid: ${issues[badCase]}` });
+      setIsRunning(false);
+      return;
+    }
+
     let tests = [];
     try {
       tests = buildCustomTests(testCases, problem);
@@ -223,6 +232,8 @@ const ProblemPage = ({ user }) => {
     });
     setActiveTestCaseIdx(prev => prev >= idx ? Math.max(0, prev - 1) : prev);
   };
+
+  const caseIssues = testCaseIssues(testCases, problem);
 
   if (!problem) return <div className="container flex-center" style={{ height: '100vh' }}><Loader2 className="spin" size={48} color="var(--primary)" /></div>;
 
@@ -513,10 +524,10 @@ const ProblemPage = ({ user }) => {
                                 borderRadius: '100px',
                                 background: activeTestCaseIdx === idx ? 'var(--primary-glow)' : 'var(--bg)',
                                 color: activeTestCaseIdx === idx ? 'var(--primary)' : 'var(--text-secondary)',
-                                border: `1px solid ${activeTestCaseIdx === idx ? 'var(--primary)' : 'var(--border)'}` 
+                                border: `1px solid ${caseIssues[idx] ? 'var(--error)' : activeTestCaseIdx === idx ? 'var(--primary)' : 'var(--border)'}` 
                               }}
                             >
-                              Case {idx + 1}
+                              Case {idx + 1}{caseIssues[idx] ? ' !' : ''}
                             </button>
                           ))}
                           <button 
@@ -548,8 +559,15 @@ const ProblemPage = ({ user }) => {
                           value={testCases[activeTestCaseIdx]}
                           onChange={(e) => handleTestCaseChange(activeTestCaseIdx, e.target.value)}
                           placeholder={isStdinProblem(problem) ? 'e.g.\n3\n1 2 3' : 'e.g., [[2,7,11,15], 9]'}
-                          style={{ height: '120px', fontSize: '0.9rem', fontFamily: "'JetBrains Mono', monospace", background: 'var(--bg)', width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid var(--border)', color: 'var(--text)' }}
+                          style={{ height: '120px', fontSize: '0.9rem', fontFamily: "'JetBrains Mono', monospace", background: 'var(--bg)', width: '100%', padding: '12px', borderRadius: '8px', border: `1px solid ${caseIssues[activeTestCaseIdx] ? 'var(--error)' : 'var(--border)'}`, color: 'var(--text)' }}
+                          aria-invalid={caseIssues[activeTestCaseIdx] ? 'true' : undefined}
+                          aria-describedby={caseIssues[activeTestCaseIdx] ? 'problem-custom-input-error' : undefined}
                         />
+                        {caseIssues[activeTestCaseIdx] && (
+                          <div id="problem-custom-input-error" className="error-text" role="alert" style={{ marginTop: '6px' }}>
+                            Case {activeTestCaseIdx + 1}: {caseIssues[activeTestCaseIdx]}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
